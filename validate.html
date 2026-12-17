@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwingCheck – validation</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>SwingCheck validation</h1>
+  <p class="privacy">Runs on this device. Videos are not uploaded.</p>
+</header>
+<main>
+  <section class="card">
+    <p>Select the ground-truth clips (IMG_5776.MOV etc.; names are matched without extension). Each is tracked, measured as a 178 cm golfer, and compared with the hand measurements.</p>
+    <label class="drop"><input type="file" id="files" accept="video/*" multiple>
+      <span class="drop-main">Choose ground-truth clips</span></label>
+    <p id="status" class="hint"></p>
+    <progress id="bar" max="1" value="0"></progress>
+  </section>
+  <section class="card"><div id="out"></div>
+    <button id="dl" type="button" hidden>Download traces (JSON) for fixtures/landmarks/</button>
+  </section>
+  <video id="video" playsinline muted preload="auto" hidden></video>
+</main>
+<footer><a href="./">Back to SwingCheck</a></footer>
+<script type="module" src="src/validate-page.js"></script>
+</body>
+</html>

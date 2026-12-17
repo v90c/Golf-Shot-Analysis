@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwingCheck</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>SwingCheck</h1>
+  <p class="privacy">Your video never leaves your phone. Everything runs on this device: no upload, no server, nothing stored.</p>
+</header>
+
+<main>
+  <section id="input" class="card">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="video/*">
+      <span class="drop-main">Choose or drop a swing video</span>
+      <span class="drop-sub">Face-on (camera square to your chest), whole body in frame, feet included. One swing per clip.</span>
+    </label>
+    <div class="row">
+      <label for="height">Your height (optional)</label>
+      <input type="number" id="height" inputmode="numeric" min="120" max="220" placeholder="cm">
+    </div>
+    <p class="hint">Height only converts results to approximate centimetres. Without it you get % of body height.</p>
+  </section>
+
+  <section id="progress" class="card" hidden>
+    <p id="status">Loading pose model…</p>
+    <progress id="bar" max="1" value="0"></progress>
+  </section>
+
+  <section id="error" class="card error" hidden></section>
+
+  <section id="results" hidden>
+    <div id="banners"></div>
+    <h2>Head</h2>
+    <div id="head" class="grid"></div>
+    <p id="cmnote" class="hint" hidden>Centimetres are approximate: they assume ear-to-ankle at address is about 0.80 × your standing height.</p>
+    <h2>Tempo</h2>
+    <div id="tempo" class="grid"></div>
+    <h2>Key positions</h2>
+    <p class="hint">White dashed lines: your head at address. Yellow: your head now. Blue ring: hands at address. Inset: head, 3× zoom.</p>
+    <div id="frames" class="frames"></div>
+    <details class="card">
+      <summary>Details</summary>
+      <div id="details"></div>
+      <button id="download" type="button">Download landmark trace (JSON)</button>
+      <p class="hint">The trace contains body landmark coordinates only, no video. It saves to this device.</p>
+    </details>
+    <button id="again" type="button" class="primary">Analyse another swing</button>
+  </section>
+
+  <video id="video" playsinline muted preload="auto" hidden></video>
+</main>
+
+<footer><a href="validate.html">Validation against hand measurements</a></footer>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

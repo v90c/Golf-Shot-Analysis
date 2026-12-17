@@ -1,0 +1,28 @@
+{
+  "description": "Hand-measured ground truth. Head tracked by template matching; phases read off contact sheets by eye; pixels scaled assuming address span (top of head to sole) ~146cm.",
+  "golfer": { "heightCm": 178, "handed": "right", "view": "face-on", "targetInFrame": "right" },
+  "uncertainty": { "cm": 0.3, "frames": 2 },
+  "timingConvention": "backswing = takeaway -> arrival at top (start of hover); hover = time parked at top; downswing = end of hover -> impact. Session 2 'top' frame = start of hover (takeaway + bs_fr = top; top + hover_fr + ds_fr = impact).",
+  "squatConvention": "Assumed: lowest head point between top and impact, measured from head height at the top. Confirm against how the hand measurement was taken.",
+  "sessions": [
+    { "id": 1, "date": "2026-12-06", "location": "outdoor range", "fps": 60 },
+    { "id": 2, "date": "2026-12-16", "location": "indoor bay", "note": "mixed frame rates, some clips slow motion",
+      "incomplete": "Source table was truncated after IMG_5904; remaining rows not yet entered." }
+  ],
+  "clips": [
+    { "clip": "IMG_5776", "session": 1, "club": "driver", "fps": 60, "rise_cm": 0.0, "squat_cm": 3.1, "backswing_s": 0.22, "hover_s": 0.22, "downswing_s": 0.17 },
+    { "clip": "IMG_5777", "session": 1, "club": "driver", "fps": 60, "rise_cm": 0.8, "squat_cm": 2.8, "backswing_s": 0.27, "hover_s": 0.15, "downswing_s": 0.17 },
+    { "clip": "IMG_5778", "session": 1, "club": "driver", "fps": 60, "rise_cm": 0.8, "squat_cm": 3.5, "backswing_s": 0.30, "hover_s": 0.15, "downswing_s": 0.16 },
+    { "clip": "IMG_5779", "session": 1, "club": "driver", "fps": 60, "rise_cm": 0.4, "squat_cm": 3.1, "backswing_s": 0.27, "hover_s": 0.12, "downswing_s": 0.20 },
+    { "clip": "IMG_5780", "session": 1, "club": "driver", "fps": 60, "rise_cm": 0.4, "squat_cm": 3.9, "backswing_s": 0.30, "hover_s": 0.15, "downswing_s": 0.17 },
+    { "clip": "IMG_5781", "session": 1, "club": "driver", "fps": 60, "rise_cm": 2.7, "squat_cm": 1.9, "backswing_s": 0.43, "hover_s": 0.08, "downswing_s": 0.25 },
+    { "clip": "IMG_5774", "session": 1, "club": "7-iron", "fps": 60, "rise_cm": 0.7, "squat_cm": 2.3, "backswing_s": 0.35, "hover_s": 0.09, "downswing_s": 0.18,
+      "phases": { "takeaway": 136, "top": 157, "impact": 169 },
+      "note": "Phase frames and timings disagree: 169-157 = 12 frames but hover+downswing = 0.27s = 16 frames. 'top' here may mark the end of the hover. Phase comparison for this clip is informational only.",
+      "phasesInformational": true },
+    { "clip": "IMG_5899", "session": 2, "club": "iron", "fps": 30, "rise_cm": 2.1, "squat_cm": 2.1, "phases": { "takeaway": 76, "top": 100, "impact": 156 }, "backswing_fr": 24, "hover_fr": 40, "downswing_fr": 16 },
+    { "clip": "IMG_5900", "session": 2, "club": "iron", "fps": 60, "rise_cm": 1.4, "squat_cm": 3.5, "phases": { "takeaway": 88, "top": 118, "impact": 137 }, "backswing_fr": 30, "hover_fr": 10, "downswing_fr": 9 },
+    { "clip": "IMG_5903", "session": 2, "club": "driver", "fps": 30, "rise_cm": 1.4, "squat_cm": 2.0, "phases": { "takeaway": 115, "top": 145, "impact": 188 }, "backswing_fr": 30, "hover_fr": 27, "downswing_fr": 16 },
+    { "clip": "IMG_5904", "session": 2, "club": "driver", "fps": 30, "rise_cm": 0.3, "squat_cm": 4.6, "phases": { "takeaway": 170, "top": 216, "impact": 249 }, "backswing_fr": 46, "hover_fr": 20, "downswing_fr": 13 }
+  ]
+}
