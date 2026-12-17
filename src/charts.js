@@ -136,16 +136,17 @@ export function timeLineChart(container, { xs, ys, markers = [], refs = [], fmtT
     el('line', { x1: PAD.l, x2: W - PAD.r, y1: Y(v), y2: Y(v), class: 'grid' }, svg);
     el('text', { x: PAD.l - 6, y: Y(v) + 4, class: 'tick', 'text-anchor': 'end' }, svg).textContent = fmtTick(v);
   }
-  // Labels under the plot; when two markers sit close, push them apart (end / start anchored).
-  markers.forEach((m, i) => {
+  // Labels under the plot, centred on their markers, then pushed apart (right to left) so
+  // none overlap or run off the chart. ~6.2 px per character at 11 px.
+  const lab = markers.map((m) => ({ m, w: m.name.length * 6.2, cx: X(m.x) }));
+  for (let i = lab.length - 1; i >= 0; i--) {
+    const limit = i === lab.length - 1 ? W - 2 : lab[i + 1].cx - lab[i + 1].w / 2 - 6;
+    lab[i].cx = Math.min(lab[i].cx, limit - lab[i].w / 2);
+  }
+  for (const { m, cx } of lab) {
     el('line', { x1: X(m.x), x2: X(m.x), y1: PAD.t, y2: PAD.t + ph, class: 'marker' }, svg);
-    const prev = markers[i - 1], next = markers[i + 1];
-    const near = (a) => a && Math.abs(X(a.x) - X(m.x)) < 44;
-    const atEdge = X(m.x) > W - PAD.r - 22;
-    const anchor = near(next) || atEdge ? 'end' : near(prev) ? 'start' : 'middle';
-    const dx = atEdge ? Math.min(3, W - X(m.x) - 2) : anchor === 'end' ? 3 : anchor === 'start' ? -3 : 0;
-    el('text', { x: X(m.x) + dx, y: TICK_Y, class: 'tick', 'text-anchor': anchor }, svg).textContent = m.name;
-  });
+    el('text', { x: cx, y: TICK_Y, class: 'tick', 'text-anchor': 'middle' }, svg).textContent = m.name;
+  }
   if (yTitle) yAxisTitle(svg, yTitle, PAD.t + ph / 2);
   xAxisTitle(svg, 'swing phase, address to impact');
   for (const r of refs) {

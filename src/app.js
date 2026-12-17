@@ -1,10 +1,10 @@
-import { analyseSwing, SwingError } from './analysis.js?v=8';
-import { extractTrace, getLandmarker, seek } from './pose.js?v=8';
-import { drawKeyFrame, canvasToImg } from './render.js?v=8';
-import { headRows, tempoRows } from './format.js?v=8';
-import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=8';
-import { dotLineChart, barChart, timeLineChart } from './charts.js?v=8';
-import { scorecard, recommendations, story, sessionInsights } from './coach.js?v=8';
+import { analyseSwing, SwingError } from './analysis.js?v=9';
+import { extractTrace, getLandmarker, seek } from './pose.js?v=9';
+import { drawKeyFrame, canvasToImg } from './render.js?v=9';
+import { headRows, tempoRows } from './format.js?v=9';
+import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=9';
+import { dotLineChart, barChart, timeLineChart } from './charts.js?v=9';
+import { scorecard, recommendations, story, sessionInsights } from './coach.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
