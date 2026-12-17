@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scorecard, recommendations, story, sessionInsights, dist } from '../src/coach.js';
+import { scorecard, recommendations, story, sessionInsights, strengths, dist } from '../src/coach.js';
 import { analyseSwing } from '../src/analysis.js';
 import { makeSwing } from './synth.js';
 
@@ -59,4 +59,43 @@ test('session: most common issue becomes the focus', () => {
   assert.equal(ins.focus.count, 2);
   assert.equal(ins.focus.of, 3);
   assert.equal(ins.best.n, 3);
+});
+
+test('down-the-line early extension: flagged first, standing up folded into it', () => {
+  const r = swing({ view: 'down-the-line', drift_cm: 0, spineDeg: 35, spineImpactDeg: 22, hipImpact_cm: 6, rise_cm: 4 });
+  assert.ok(r.body.earlyExtension.cm > 7, JSON.stringify(r.body));
+  assert.ok(r.body.postureLossDeg > 10);
+  const recs = recommendations(r, H);
+  assert.equal(recs[0].key, 'earlyExt');
+  assert.ok(!recs.some((x) => x.key === 'posture' || x.key === 'rise'), 'linked faults share one card');
+  assert.match(recs[0].saw, /Spine angle/);
+  assert.match(recs[0].saw, /Head rise/);
+});
+
+test('down-the-line, hips stay back: early extension is a strength', () => {
+  const r = swing({ view: 'down-the-line', drift_cm: 0, spineDeg: 35, rise_cm: 0.3 });
+  assert.ok(strengths(r, H).some((s) => s.key === 'earlyExt'));
+  assert.ok(strengths(r, H).some((s) => s.key === 'posture'));
+});
+
+test('face-on sway and hanging back are flagged, mirror-proof', () => {
+  for (const mirrored of [false, true]) {
+    const r = swing({ hipTop_cm: 7, hipImpact_cm: 0, drift_cm: 0.5, mirrored });
+    const lv = Object.fromEntries(scorecard(r, H).map((c) => [c.key, c.level]));
+    assert.equal(lv.sway, 'work', `mirrored=${mirrored}`);
+    assert.equal(lv.hipShift, 'work');
+  }
+});
+
+test('face-on: no body rows that need the other camera angle', () => {
+  const keys = scorecard(swing({ drift_cm: 0.5 }), H).map((c) => c.key);
+  assert.ok(!keys.includes('earlyExt') && !keys.includes('posture'));
+  assert.ok(keys.includes('sway') && keys.includes('hipShift') && keys.includes('reverseSpine'));
+});
+
+test('session strengths: things done well on most swings', () => {
+  const swings = [1, 2, 3].map((n) => ({ n, result: swing({ rise_cm: 4, drift_cm: 0.5, bsS: 0.51, seed: n }) }));
+  const ins = sessionInsights(swings, H);
+  assert.ok(ins.strengths.some((s) => s.key === 'tempo' && s.count === 3));
+  assert.ok(!ins.strengths.some((s) => s.key === 'rise'));
 });

@@ -8,7 +8,7 @@
 // STATIONARY_FRAC: "near-stationary" = hand speed below that fraction of the swing's own
 // peak hand speed. Relative to the swing itself, so it is scale-, fps- and slo-mo-free.
 
-export const LM = { L_EAR: 7, R_EAR: 8, L_SHOULDER: 11, R_SHOULDER: 12, L_WRIST: 15, R_WRIST: 16, L_ANKLE: 27, R_ANKLE: 28 };
+export const LM = { L_EAR: 7, R_EAR: 8, L_SHOULDER: 11, R_SHOULDER: 12, L_WRIST: 15, R_WRIST: 16, L_HIP: 23, R_HIP: 24, L_ANKLE: 27, R_ANKLE: 28 };
 
 export const CONFIG = {
   stationaryFrac: 0.10,   // near-stationary threshold, fraction of peak hand speed
@@ -305,6 +305,40 @@ export function analyseSwing(trace, opts = {}) {
     };
   }
 
+  // ---------- body: pelvis and torso (the checks coaches make from each camera angle) ----------
+  // Hip and shoulder midpoints, median of 3 frames around each key moment. Visibility is not
+  // gated: down-the-line the far hip is hidden but MediaPipe's inferred midpoint is steady.
+  const ptAt = (i, a, b) => medianPt([i - 1, i, i + 1].filter((j) => j >= 0 && j < n)
+    .map((j) => pointFrom(frames[j].lm, a, b, 0, W, H)));
+  const hipAddr = medianPt(addrIdx.map((i) => pointFrom(frames[i].lm, LM.L_HIP, LM.R_HIP, 0, W, H)));
+  const shAddr = medianPt(addrIdx.map((i) => pointFrom(frames[i].lm, LM.L_SHOULDER, LM.R_SHOULDER, 0, W, H)));
+  const hipTop = ptAt(P.top, LM.L_HIP, LM.R_HIP), shTop = ptAt(P.top, LM.L_SHOULDER, LM.R_SHOULDER);
+  const hipImp = ptAt(P.impact, LM.L_HIP, LM.R_HIP), shImp = ptAt(P.impact, LM.L_SHOULDER, LM.R_SHOULDER);
+  // Torso angle from vertical, degrees; + = shoulders ahead of hips in direction `sign`.
+  const torsoDeg = (sh, hip, sign) => (sh && hip ? (Math.atan2((sh.x - hip.x) * sign, hip.y - sh.y) * 180) / Math.PI : null);
+  const mk = (v) => (v == null ? null : { spans: v, pctHeight: v * C.spanToHeight * 100, cm: heightCm ? v * C.spanToHeight * heightCm : null });
+  const body = { earlyExtension: null, postureLossDeg: null, spineAddrDeg: null, sway: null, hipShift: null, tiltTopDeg: null };
+  if (hipAddr && shAddr) {
+    if (view === 'down-the-line') {
+      // The ball side is the way the spine leans at address (shoulders out over the ball).
+      const ballSign = Math.sign(shAddr.x - hipAddr.x) || Math.sign(P.addrHands.x - hipAddr.x) || 1;
+      // Early extension: pelvis moves toward the ball by impact (TPI: "any forward movement
+      // of the pelvis toward the ball").
+      if (hipImp) body.earlyExtension = mk(((hipImp.x - hipAddr.x) * ballSign) / span);
+      // Loss of posture: forward spine bend at impact vs address (+ = stood up).
+      body.spineAddrDeg = torsoDeg(shAddr, hipAddr, ballSign);
+      const imp = torsoDeg(shImp, hipImp, ballSign);
+      if (imp != null) body.postureLossDeg = body.spineAddrDeg - imp;
+    } else {
+      // Sway: pelvis moves away from the target in the backswing.
+      if (hipTop) body.sway = mk(((hipTop.x - hipAddr.x) * -targetSign) / span);
+      // Hip shift: pelvis toward the target at impact (too little = hanging back).
+      if (hipImp) body.hipShift = mk(((hipImp.x - hipAddr.x) * targetSign) / span);
+      // Reverse spine: upper body leaning toward the target at the top.
+      body.tiltTopDeg = torsoDeg(shTop, hipTop, targetSign);
+    }
+  }
+
   // ---------- timing ----------
   const backswing = t[P.hoverStart] - t[P.takeaway];
   const hover = t[P.hoverEnd] - t[P.hoverStart];
@@ -332,6 +366,7 @@ export function analyseSwing(trace, opts = {}) {
       impact: at(P.impact), peakSpeed: at(P.peak),
     },
     measures,
+    body,
     series,
     timing: {
       backswingS: backswing, hoverS: hover, downswingS: downswing,

@@ -86,8 +86,11 @@ export async function demux(file) {
 // Decode every frame in presentation order; onFrame(canvas, t) gets each one drawn upright.
 // Recovers if the browser reclaims the decoder (e.g. app switched) by restarting from the
 // last keyframe and skipping frames already done.
-export async function decodeAll(d, onFrame, { waitIfHidden } = {}) {
-  const canvas = new OffscreenCanvas(d.width, d.height);
+// maxSide: frames are drawn scaled down so their long side is at most this (the pose model
+// works on a 256 px crop, so full resolution only costs time). Landmarks are normalised.
+export async function decodeAll(d, onFrame, { waitIfHidden, maxSide = Infinity } = {}) {
+  const sc = Math.min(1, maxSide / Math.max(d.width, d.height));
+  const canvas = new OffscreenCanvas(Math.round(d.width * sc), Math.round(d.height * sc));
   const ctx = canvas.getContext('2d');
   const toT = (cts) => cts / d.timescale - d.offsetS;
   let lastT = -Infinity;
@@ -156,10 +159,10 @@ export async function decodeAll(d, onFrame, { waitIfHidden } = {}) {
   }
 
   function draw(f) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (d.rotation === 90) ctx.setTransform(0, 1, -1, 0, d.width, 0);
-    else if (d.rotation === 180) ctx.setTransform(-1, 0, 0, -1, d.width, d.height);
-    else if (d.rotation === 270) ctx.setTransform(0, -1, 1, 0, 0, d.height);
+    ctx.setTransform(sc, 0, 0, sc, 0, 0);
+    if (d.rotation === 90) ctx.transform(0, 1, -1, 0, d.width, 0);
+    else if (d.rotation === 180) ctx.transform(-1, 0, 0, -1, d.width, d.height);
+    else if (d.rotation === 270) ctx.transform(0, -1, 1, 0, 0, d.height);
     ctx.drawImage(f, 0, 0, d.codedWidth, d.codedHeight);
   }
 }

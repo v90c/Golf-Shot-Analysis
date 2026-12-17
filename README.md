@@ -31,6 +31,23 @@ Head extremes rather than head at the top frame: the hands plateau at the top fo
 
 **Camera view** is detected from shoulder separation at address (face-on ≈ 0.25–0.3 of span, down-the-line ≈ 0). Rise, drop, impact height and tempo work in both views; drift needs face-on.
 
+## Body checks (from the coaching checklist)
+
+Taken from the swing characteristics coaches screen for (TPI's list), limited to the ones a
+2D pose can measure from hip and shoulder midpoints. Each needs a particular camera angle:
+
+| Check | Camera | Measure |
+|---|---|---|
+| Early extension | from behind | pelvis toward the ball, address to impact (% height / cm) |
+| Loss of posture | from behind | forward spine bend at impact vs address (degrees) |
+| Sway | face-on | pelvis away from target at the top |
+| Hanging back | face-on | pelvis toward target at impact (too little) |
+| Reverse spine | face-on | upper body leaning toward target at the top (degrees) |
+
+Good / Watch / Work-on limits live in `src/coach.js` (`RANGES`) and are provisional until
+checked against measured swings. Linked faults share one recommendation (standing up and
+loss of posture fold into early extension). `strengths()` lists what was in range.
+
 ## Sessions
 
 Pick several clips at once. They're ordered by the number in the file name (shot order), analysed one after another, and shown as a session: tempo and head-rise charts across swings (3:1 target and session average as reference lines), a grid of every swing's top position, and a list where you tap a swing to see its detail. Verdicts appear only where a target is established: tempo near 3:1 and pause under 1.4×. Key frames are stored as compressed images rather than canvases, because iPhone Safari limits total canvas memory.

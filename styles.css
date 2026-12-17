@@ -141,3 +141,9 @@ details.more > summary { color: var(--link); cursor: pointer; padding: 6px 0; fo
 .srow .smean { margin: 0 0 4px; font-weight: 600; } .srow .swhy { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
 .patterns { margin: 6px 0 4px; padding-left: 18px; } .patterns li { margin-bottom: 4px; }
 .linkbtn { background: none; border: 0; color: var(--link); font: inherit; font-weight: 700; padding: 8px 0 0; cursor: pointer; }
+
+.goodcard { border-left: 4px solid var(--good); }
+.goodlist { margin: 8px 0 0; padding-left: 0; list-style: none; }
+.goodlist li { position: relative; padding-left: 24px; margin-bottom: 8px; font-size: 15px; color: #d6d6d6; }
+.goodlist li::before { content: '✓'; position: absolute; left: 2px; color: var(--good); font-weight: 800; }
+.sgroup { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; padding: 14px 0 2px; }

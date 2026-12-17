@@ -24,6 +24,9 @@ export const DEFAULTS = {
   rise_cm: 1.0, squat_cm: 3.0, drift_cm: 2.0, impact_cm: -0.5, // impact_cm: head height at impact vs address
   noisePx: 0, garbage: false, ankleVis: 0.95, feetOut: false, seed: 1,
   thetaTop: 2.3, view: 'face-on',
+  // pelvis, cm. hipTop_cm: at the top, + = away from target (sway; face-on).
+  // hipImpact_cm: at impact; face-on + = toward target, down-the-line + = toward the ball.
+  hipTop_cm: 0, hipImpact_cm: null, spineDeg: 0, spineImpactDeg: null, // DTL forward bend
 };
 
 export function makeSwing(opts = {}) {
@@ -63,6 +66,21 @@ export function makeSwing(opts = {}) {
     return { up: imp, fwd: 0 };
   }
 
+  const hipImpact = o.hipImpact_cm ?? (o.view === 'face-on' ? 5 : 0);
+  function hipCm(r) { // + = toward target (face-on) / toward ball (DTL)
+    if (r < T.take) return 0;
+    if (r < T.top) return -o.hipTop_cm * SMOOTH((r - T.take) / o.bsS);
+    if (r < T.hoverEnd) return -o.hipTop_cm;
+    if (r < T.impact) return -o.hipTop_cm + (hipImpact + o.hipTop_cm) * SMOOTH((r - T.hoverEnd) / o.dsS);
+    return hipImpact;
+  }
+  const torsoPx = 0.3 * spanPx;
+  const spineAt = (r) => { // DTL forward bend, degrees
+    const a = o.spineDeg, b = o.spineImpactDeg ?? o.spineDeg;
+    if (r < T.hoverEnd) return a;
+    if (r < T.impact) return a + (b - a) * SMOOTH((r - T.hoverEnd) / o.dsS);
+    return b;
+  };
   const frames = [];
   const dtVideo = 1 / o.fps;
   const nFrames = Math.floor(T.end * o.slowMo / dtVideo);
@@ -90,11 +108,17 @@ export function makeSwing(opts = {}) {
     put(15, hands, -0.02 * spanPx); put(16, hands, 0.02 * spanPx);
     const sh = o.view === 'face-on' ? 0.13 * spanPx : 0.01 * spanPx;
     put(11, shoulder, -sh); put(12, shoulder, sh);
+    const sp = (spineAt(r) * Math.PI) / 180;
+    // Pelvis anchored over the feet; down-the-line it sits back from the ball by the spine bend.
+    const hip = { x: ankle.x + dir * hipCm(r) * cmToPx - (o.view === 'face-on' ? 0 : dir * Math.sin(sp) * torsoPx),
+      y: shoulder.y + Math.cos(sp) * torsoPx };
+    const hw = o.view === 'face-on' ? 0.08 * spanPx : 0.01 * spanPx;
+    put(23, hip, -hw); put(24, hip, hw);
     const av = o.feetOut ? 0.1 : o.ankleVis;
     put(27, ankle, -0.08 * spanPx, av); put(28, ankle, 0.08 * spanPx, av);
     if (o.mirrored) {
       for (const p of lm) p[0] = 1 - p[0];
-      for (const [a, b] of [[7, 8], [11, 12], [15, 16], [27, 28]]) [lm[a], lm[b]] = [lm[b], lm[a]];
+      for (const [a, b] of [[7, 8], [11, 12], [15, 16], [23, 24], [27, 28]]) [lm[a], lm[b]] = [lm[b], lm[a]];
     }
     frames.push({ t: tv, lm });
   }

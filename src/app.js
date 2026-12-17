@@ -1,10 +1,10 @@
-import { analyseSwing, SwingError } from './analysis.js?v=9';
-import { extractTrace, getLandmarker, seek } from './pose.js?v=9';
-import { drawKeyFrame, canvasToImg } from './render.js?v=9';
-import { headRows, tempoRows } from './format.js?v=9';
-import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=9';
-import { dotLineChart, barChart, timeLineChart } from './charts.js?v=9';
-import { scorecard, recommendations, story, sessionInsights } from './coach.js?v=9';
+import { analyseSwing, SwingError } from './analysis.js?v=10';
+import { extractTrace, getLandmarker, resetLandmarker, seek } from './pose.js?v=10';
+import { drawKeyFrame, canvasToImg } from './render.js?v=10';
+import { headRows, tempoRows } from './format.js?v=10';
+import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=10';
+import { dotLineChart, barChart, timeLineChart } from './charts.js?v=10';
+import { scorecard, recommendations, story, sessionInsights, strengths } from './coach.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -59,17 +59,7 @@ async function runAll(files) {
     const li = node('li'); li.append(node('span', '', `Swing ${sw.n} · ${sw.name}`), node('span', 'muted', '…'));
     $('workList').append(li);
     try {
-      await loadVideo(file);
-      const t0 = performance.now();
-      const { trace, stats } = await extractTrace(video, {
-        file, name: sw.name,
-        onProgress: (p) => { $('bar').value = (i + p) / n; },
-        onStatus: (s) => { $('workSub').textContent = `${sw.name} · ${s}`; },
-      });
-      stats.seconds = (performance.now() - t0) / 1000;
-      sw.trace = trace; sw.stats = stats;
-      sw.result = analyseSwing(trace, { heightCm });
-      await renderImages(sw);
+      await analyseOne(sw, file, i, n);
       li.lastChild.textContent = '✓'; li.lastChild.className = 'ok';
     } catch (e) {
       console.error(e);
@@ -78,8 +68,47 @@ async function runAll(files) {
     }
   }
   $('bar').value = 1;
+  document.title = 'SwingCheck';
   if (n === 1) { if (swings[0].result) showDetail(swings[0]); else showError(swings[0]); }
   else showSession();
+}
+
+// One clip. Leaving the page pauses everything (phones stop web pages in the background) and
+// it carries on when you return. If the clip still fails after you were away, the phone may
+// have thrown away the pose model's GPU memory: rebuild it and run this clip again.
+async function analyseOne(sw, file, i, n) {
+  for (let attempt = 0; ; attempt++) {
+    let wasHidden = false;
+    const onVis = () => {
+      if (document.hidden) wasHidden = true;
+      else $('workSub').textContent = `${sw.name} · Welcome back, carrying on`;
+    };
+    document.addEventListener('visibilitychange', onVis);
+    try {
+      await loadVideo(file);
+      const t0 = performance.now();
+      const { trace, stats } = await extractTrace(video, {
+        file, name: sw.name,
+        onProgress: (p) => {
+          $('bar').value = (i + p) / n;
+          document.title = `${Math.round(((i + p) / n) * 100)}% · SwingCheck`;
+        },
+        onStatus: (st) => { if (!document.hidden) $('workSub').textContent = `${sw.name} · ${st}`; },
+      });
+      stats.seconds = (performance.now() - t0) / 1000;
+      sw.trace = trace; sw.stats = stats;
+      sw.result = analyseSwing(trace, { heightCm });
+      await renderImages(sw);
+      return;
+    } catch (e) {
+      if (!wasHidden || attempt >= 2) throw e;
+      console.warn('failed after the page was hidden; retrying this clip', e);
+      resetLandmarker();
+      $('workSub').textContent = `${sw.name} · Starting this swing again (your phone paused it)`;
+    } finally {
+      document.removeEventListener('visibilitychange', onVis);
+    }
+  }
 }
 
 async function renderImages(sw) {
@@ -173,7 +202,8 @@ function showSession() {
 function renderFocus() {
   const box = $('sessFocus'); box.innerHTML = '';
   const I = sessionInsights(swings, heightCm);
-  if (!I) return;
+  if (!I) { $('sessGood').innerHTML = ''; return; }
+  goodCard($('sessGood'), I.strengths.map((x) => (x.of > 1 ? `${x.text} (${x.count} of ${x.of} swings)` : x.text)));
   if (I.focus) {
     box.append(node('h3', 'sect', 'Your focus for this session'));
     box.append(recCard(I.focus, { lead: true, count: `Seen in ${I.focus.count} of ${I.focus.of} swings` }));
@@ -232,6 +262,7 @@ function showDetail(sw) {
   chips.append(node('span', 'chip', r.flags.view === 'face-on' ? 'Face-on' : 'From behind'));
 
   $('detStory').textContent = story(r, heightCm);
+  goodCard($('detGood'), strengths(r, heightCm).map((x) => x.text));
   renderRecs(r);
   renderScore(r);
   renderHeadChart(r);
@@ -290,19 +321,41 @@ function renderRecs(r) {
   }
 }
 
+// "What you did well": shown before any fixes.
+function goodCard(box, items) {
+  box.innerHTML = '';
+  if (!items.length) return;
+  const d = node('div', 'card goodcard');
+  d.append(node('h3', '', 'What you did well'));
+  const ul = node('ul', 'goodlist');
+  for (const t of items) ul.append(node('li', '', t));
+  d.append(ul);
+  box.append(d);
+}
+
+const GROUPS = ['Backswing', 'Downswing and impact', 'Rhythm'];
 function renderScore(r) {
   const box = $('detScore'); box.innerHTML = '';
-  for (const c of scorecard(r, heightCm)) {
+  const card = scorecard(r, heightCm);
+  for (const g of GROUPS) {
+    const rows = card.filter((c) => c.group === g);
+    if (!rows.length) continue;
+    box.append(node('div', 'sgroup', g));
+    for (const c of rows) scoreRow(box, c);
+  }
+  const note = r.flags.view === 'face-on'
+    ? 'Filmed face-on. Film from behind (down the line) as well to check early extension and spine angle.'
+    : 'Filmed from behind. Film face-on as well to check hip sway, weight shift, head drift and reverse spine.';
+  box.append(node('p', 'muted small', note));
+}
+function scoreRow(box, c) {
+  {
     const row = node('details', 'srow');
     const sum = node('summary');
     const left = node('div', 'sl'); left.append(node('div', 'sname', c.name), node('div', 'sval', c.value));
     sum.append(left, levelChip(c.level));
     row.append(sum, node('p', 'smean', c.meaning), node('p', 'swhy', c.why));
     box.append(row);
-  }
-  if (!r.measures.drift) {
-    const n = node('p', 'muted small', 'Head drift toward the target needs a face-on video (camera facing your chest).');
-    box.append(n);
   }
 }
 

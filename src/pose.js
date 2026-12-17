@@ -5,7 +5,7 @@ const MP_VERSION = '1.4.0';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
 
-import { demux, decodeAll } from './decode.js?v=9';
+import { demux, decodeAll } from './decode.js?v=10';
 
 let landmarkerP = null;
 let lastTs = 0; // VIDEO mode needs strictly increasing timestamps across every call
@@ -28,6 +28,14 @@ export function getLandmarker() {
     landmarkerP.catch(() => { landmarkerP = null; });
   }
   return landmarkerP;
+}
+
+// Throw the model away (e.g. its GPU context was lost while the app was in the background);
+// the next getLandmarker() builds a fresh one.
+export function resetLandmarker() {
+  const old = landmarkerP;
+  landmarkerP = null;
+  old?.then((l) => { try { l.close(); } catch { /* already gone */ } }, () => {});
 }
 
 export function seek(video, t) {
@@ -112,8 +120,20 @@ function detect(lmk, image) {
 // Returns a trace: { name, width, height, frames: [{t, lm}] } plus extraction stats.
 // Fast path: decode the file's frames directly (WebCodecs). Fallback: play the video slowed
 // down and step frame by frame; if frames were skipped, retry slower.
-export async function extractTrace(video, { file, name = 'clip', onProgress, onStatus } = {}) {
-  const lmk = await getLandmarker();
+// Full resolution: scaling frames to 960 px shifted tempo by 0.3 and impact height by 1.3 cm
+// on a real clip, so accuracy wins over the small speed gain.
+export const MAX_SIDE = Infinity;
+export async function extractTrace(video, { file, name = 'clip', onProgress, onStatus, maxSide = MAX_SIDE } = {}) {
+  let lmk = await getLandmarker();
+  // If the model fails (iPhone can drop its GPU context when you switch apps), rebuild it
+  // and retry the same frame.
+  const detectSafe = async (image) => {
+    try { return detect(lmk, image); } catch (e) {
+      console.warn('pose model failed, rebuilding', e);
+      resetLandmarker(); lmk = await getLandmarker();
+      return detect(lmk, image);
+    }
+  };
   const awake = await keepAwake();
   try {
     if (file) {
@@ -121,10 +141,10 @@ export async function extractTrace(video, { file, name = 'clip', onProgress, onS
         onStatus?.('Analysing');
         const d = await demux(file);
         const frames = [];
-        await decodeAll(d, (canvas, t) => {
-          frames.push({ t, lm: detect(lmk, canvas) });
+        await decodeAll(d, async (canvas, t) => {
+          frames.push({ t, lm: await detectSafe(canvas) });
           onProgress?.(Math.min(1, t / d.duration));
-        }, { waitIfHidden });
+        }, { waitIfHidden, maxSide });
         if (frames.length >= 10) {
           return {
             trace: { version: 1, name, width: d.width, height: d.height, frames },
