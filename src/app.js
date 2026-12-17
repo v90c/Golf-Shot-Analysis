@@ -1,28 +1,236 @@
-import { analyseSwing, SwingError } from './analysis.js?v=5';
-import { extractTrace, getLandmarker, seek } from './pose.js?v=5';
-import { drawKeyFrame } from './render.js?v=5';
-import { headRows, tempoRows } from './format.js?v=5';
+import { analyseSwing, SwingError } from './analysis.js?v=6';
+import { extractTrace, getLandmarker, seek } from './pose.js?v=6';
+import { drawKeyFrame, canvasToImg } from './render.js?v=6';
+import { headRows, tempoRows } from './format.js?v=6';
+import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=6';
+import { dotLineChart, barChart } from './charts.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
-let currentUrl = null, lastTrace = null;
+const VIEWS = ['start', 'working', 'session', 'detail', 'error'];
+let swings = [];
+let heightCm = null;
 
-// Start fetching the model straight away; the video itself never goes anywhere.
+// Start fetching the model straight away; videos themselves never go anywhere.
 getLandmarker().catch(() => {});
 
-$('file').addEventListener('change', (e) => e.target.files[0] && run(e.target.files[0]));
-const drop = $('drop');
-drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
-drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', (e) => {
-  e.preventDefault(); drop.classList.remove('over');
-  const f = e.dataTransfer.files[0]; if (f) run(f);
+$('file').addEventListener('change', (e) => { if (e.target.files.length) runAll([...e.target.files]); });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-action="restart"]')) restart();
 });
-$('again').addEventListener('click', () => {
-  $('results').hidden = true; $('input').hidden = false; $('file').value = '';
+$('back').addEventListener('click', () => (swings.length > 1 ? show('session') : restart()));
+
+function show(view) {
+  for (const v of VIEWS) $(v).hidden = v !== view;
   window.scrollTo(0, 0);
-});
-$('download').addEventListener('click', () => lastTrace && saveTrace(lastTrace));
+}
+function restart() {
+  for (const s of swings) for (const img of [s.thumb, ...(s.frames || [])]) if (img) URL.revokeObjectURL(img.src);
+  swings = []; $('file').value = '';
+  show('start');
+}
+const node = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fmtSigned = (v, d = 1) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`;
+const riseLabel = (r) => (r.measures.rise.cm != null ? `${fmtSigned(r.measures.rise.cm)} cm` : `${fmtSigned(r.measures.rise.pctHeight)}% of height`);
+
+async function loadVideo(file) {
+  if (video.src) URL.revokeObjectURL(video.src);
+  video.src = URL.createObjectURL(file); // local blob URL: stays in this tab
+  await new Promise((res, rej) => {
+    video.onloadeddata = res;
+    video.onerror = () => rej(new Error('This browser can\'t open that video file.'));
+  });
+}
+
+// ---------- analyse every clip, one after another ----------
+async function runAll(files) {
+  heightCm = parseFloat($('height').value) || null;
+  files = orderFiles(files);
+  swings = [];
+  const n = files.length;
+  $('workList').innerHTML = '';
+  show('working');
+  for (const [i, file] of files.entries()) {
+    const sw = { n: i + 1, name: file.name.replace(/\.[^.]+$/, '') };
+    swings.push(sw);
+    $('workTitle').textContent = n > 1 ? `Analysing swing ${i + 1} of ${n}` : 'Analysing your swing';
+    $('workSub').textContent = sw.name;
+    const li = node('li'); li.append(node('span', '', `Swing ${sw.n} · ${sw.name}`), node('span', 'muted', '…'));
+    $('workList').append(li);
+    try {
+      await loadVideo(file);
+      const t0 = performance.now();
+      const { trace, stats } = await extractTrace(video, {
+        file, name: sw.name,
+        onProgress: (p) => { $('bar').value = (i + p) / n; },
+        onStatus: (s) => { $('workSub').textContent = `${sw.name} · ${s}`; },
+      });
+      stats.seconds = (performance.now() - t0) / 1000;
+      sw.trace = trace; sw.stats = stats;
+      sw.result = analyseSwing(trace, { heightCm });
+      await renderImages(sw);
+      li.lastChild.textContent = '✓'; li.lastChild.className = 'ok';
+    } catch (e) {
+      console.error(e);
+      sw.error = e;
+      li.lastChild.textContent = '✕ couldn\'t measure'; li.lastChild.className = 'no';
+    }
+  }
+  $('bar').value = 1;
+  if (n === 1) { if (swings[0].result) showDetail(swings[0]); else showError(swings[0]); }
+  else showSession();
+}
+
+async function renderImages(sw) {
+  const r = sw.result, c = document.createElement('canvas');
+  const shot = async (which, phase, opts, alt) => {
+    await seek(video, phase.t + 0.001);
+    drawKeyFrame(c, video, r, which, opts);
+    return canvasToImg(c, alt);
+  };
+  sw.thumb = await shot('highest', r.phases.highest, { compact: true, caption: `Swing ${sw.n}  TOP`, footer: `head ${riseLabel(r)}` }, `Swing ${sw.n} at the top`);
+  sw.frames = [];
+  for (const [which, ph, cap] of [['address', r.phases.takeaway, 'Address'], ['highest', r.phases.highest, 'Top'],
+    ['lowest', r.phases.lowest, 'Lowest in downswing'], ['impact', r.phases.impact, 'Impact']]) {
+    sw.frames.push(await shot(which, ph, { caption: cap, inset: true }, cap));
+  }
+}
+
+// ---------- session ----------
+function showSession() {
+  const S = summarise(swings);
+  const ok = swings.filter((s) => s.result);
+  $('sessTitle').textContent = `${S.total} swings`;
+  $('sessSub').textContent = S.failed ? `${S.measured} measured · ${S.failed} couldn't be measured (see the list below)` : 'All measured';
+  const banners = $('sessBanners'); banners.innerHTML = '';
+  if (S.slowMo) banners.append(node('div', 'banner', 'Some clips are slow motion: their seconds are slowed, but ratios are still valid.'));
+
+  const tiles = $('tiles'); tiles.innerHTML = '';
+  const tile = (lbl, num, rng, verdict) => {
+    const t = node('div', 'tile'); t.append(node('div', 'lbl', lbl), node('div', 'num', num));
+    if (rng) t.append(node('div', 'rng', rng));
+    if (verdict) t.append(chip(verdict));
+    tiles.append(t);
+  };
+  const cmMode = heightCm != null;
+  if (S.tempo) tile('Tempo', `${S.tempo.mean.toFixed(1)} : 1`, `range ${S.tempo.min.toFixed(1)}–${S.tempo.max.toFixed(1)}`, S.tempoVerdict);
+  if (S.pause) tile('Pause at top', `${S.pause.mean.toFixed(1)}×`, S.stops ? `${S.stops} of ${S.measured} were stops` : 'no stops', S.stops ? { level: 'warn', text: 'Some stops' } : { level: 'good', text: 'Smooth' });
+  const dist = (st, stCm) => (cmMode && stCm ? [`${fmtSigned(stCm.mean)} cm`, `range ${fmtSigned(stCm.min)} to ${fmtSigned(stCm.max)} cm`]
+    : st ? [`${fmtSigned(st.mean)}%`, `of height · range ${fmtSigned(st.min)} to ${fmtSigned(st.max)}`] : null);
+  const rise = dist(S.rise, S.riseCm); if (rise) tile('Head rise', ...rise);
+  const mag = (st, stCm) => (cmMode && stCm ? [`${stCm.mean.toFixed(1)} cm`, `range ${stCm.min.toFixed(1)}–${stCm.max.toFixed(1)} cm`]
+    : st ? [`${st.mean.toFixed(1)}%`, `of height · range ${st.min.toFixed(1)}–${st.max.toFixed(1)}`] : null);
+  const drop = mag(S.squat, S.squatCm); if (drop) tile('Drop into downswing', ...drop);
+
+  const pts = swings.map((s) => ({ label: String(s.n), value: s.result ? s.result.timing.tempo : null, sw: s }));
+  dotLineChart($('tempoChart'), {
+    points: pts.map((p) => ({ ...p, tip: `Swing ${p.sw.n} · ${p.value != null ? `${p.value.toFixed(1)} : 1` : 'not measured'}` })),
+    refs: [{ value: 3, name: 'target 3.0' }, ...(S.tempo && ok.length > 1 ? [{ value: S.tempo.mean, name: `avg ${S.tempo.mean.toFixed(1)}` }] : [])],
+    yMax: Math.max(3.6, ...(S.tempo ? [S.tempo.max * 1.1] : [])), fmtTick: (v) => v.toFixed(1),
+    ariaLabel: 'Backswing to downswing ratio per swing',
+  });
+  const riseVal = (r) => (cmMode ? r.measures.rise.cm : r.measures.rise.pctHeight);
+  const riseAvg = cmMode ? S.riseCm?.mean : S.rise?.mean;
+  $('riseNote').textContent = cmMode ? 'Centimetres, approximate. Above zero = head went up.' : '% of your height. Above zero = head went up. Add your height for centimetres.';
+  barChart($('riseChart'), {
+    points: swings.map((s) => ({ label: String(s.n), value: s.result ? riseVal(s.result) : null,
+      tip: s.result ? `Swing ${s.n} · head ${riseLabel(s.result)}` : `Swing ${s.n} · not measured` })),
+    refs: riseAvg != null && ok.length > 1 ? [{ value: riseAvg, name: `avg ${fmtSigned(riseAvg)}` }] : [],
+    fmtTick: (v) => (Math.abs(v) < 1e-9 ? '0' : v.toFixed(Math.abs(v) < 1 ? 1 : 0)),
+    ariaLabel: 'Head rise per swing',
+  });
+
+  const grid = $('topGrid'); grid.innerHTML = '';
+  for (const s of ok) {
+    const b = node('button'); b.append(s.thumb); b.addEventListener('click', () => showDetail(s)); grid.append(b);
+  }
+
+  const list = $('swingList'); list.innerHTML = '';
+  for (const s of swings) {
+    const row = node('button', 'row');
+    if (s.thumb) { const im = new Image(); im.src = s.thumb.src; im.alt = ''; row.append(im); } else row.append(node('div', 'ph'));
+    const main = node('div', 'main'); main.append(node('div', 'name', `Swing ${s.n} · ${s.name}`));
+    if (s.result) {
+      const r = s.result;
+      main.append(node('div', 'vals', `Tempo ${r.timing.tempo?.toFixed(1)} : 1 · head ${riseLabel(r)} · ${r.flags.view}`));
+      row.addEventListener('click', () => showDetail(s));
+    } else {
+      main.append(node('div', 'fail', SHORT[s.error?.code] || 'Couldn\'t measure: tap for why'));
+      row.addEventListener('click', () => showError(s, true));
+    }
+    row.append(main, node('span', 'chev', '›'));
+    list.append(row);
+  }
+  show('session');
+}
+
+const SHORT = {
+  NO_SWING: 'No full swing found: tap for why', NO_IMPACT: 'Impact not found: tap for why',
+  FEET_OUT_OF_FRAME: 'Feet out of frame', TRACKING_LOST: 'Lost track of the body', NO_POSE: 'No golfer found',
+  TOO_SHORT: 'Clip too short',
+};
+
+function chip(v) {
+  const c = node('span', `chip ${v.level}`);
+  c.textContent = `${v.level === 'good' ? '✓' : '!'} ${v.text}`;
+  return c;
+}
+
+// ---------- one swing ----------
+function metricCard({ title, value, cm, detail, why }) {
+  const d = node('div', 'metric');
+  d.append(node('h4', '', title), node('div', 'value', value));
+  const subText = [cm, detail].filter(Boolean).join(' · ');
+  if (subText) d.append(node('div', 'sub', subText));
+  d.append(node('p', 'why', why));
+  return d;
+}
+
+function showDetail(sw) {
+  const r = sw.result;
+  $('back').textContent = swings.length > 1 ? '‹ All swings' : '‹ Analyse another swing';
+  $('detTitle').textContent = swings.length > 1 ? `Swing ${sw.n} · ${sw.name}` : sw.name;
+  const banners = $('detBanners'); banners.innerHTML = '';
+  if (r.flags.slowMo) banners.append(node('div', 'banner', 'Slow-motion video: seconds shown are slowed, not real time. The ratios are still valid.'));
+  if (r.flags.viewAmbiguous) banners.append(node('div', 'banner', 'Camera angle is between face-on and from-behind. For the most accurate numbers, film square-on or straight down the line.'));
+  const chips = $('detChips'); chips.innerHTML = '';
+  for (const v of [tempoVerdict(r.timing.tempo), pauseVerdict(r.timing.pause, r.timing.pauseIsStop)]) if (v) chips.append(chip(v));
+  chips.append(node('span', 'chip', r.flags.view === 'face-on' ? 'Face-on' : 'From behind'));
+
+  $('detHead').innerHTML = ''; for (const row of headRows(r)) $('detHead').append(metricCard(row));
+  $('cmnote').hidden = !r.flags.heightCmUsed;
+  $('detTempo').innerHTML = ''; for (const row of tempoRows(r)) $('detTempo').append(metricCard(row));
+  $('detFrames').innerHTML = '';
+  for (const img of sw.frames) { const im = new Image(); im.src = img.src; im.alt = img.alt; $('detFrames').append(im); }
+
+  const t = (x) => `${x.toFixed(3)} s`, st = sw.stats;
+  $('detDetails').innerHTML = '';
+  for (const l of [
+    `Takeaway ${t(r.phases.takeaway.t)} · top ${t(r.phases.top.t)} · impact ${t(r.phases.impact.t)}`,
+    `View: ${r.flags.view}${r.flags.view === 'face-on' ? ` · target to frame ${r.flags.targetSign > 0 ? 'right' : 'left'}` : ''}`,
+    `${r.debug.frameCount} frames in ${st.seconds.toFixed(1)} s · ${st.method === 'decode' ? 'direct decode' : `${st.playbackRate}× playback`} · ${st.delegate}`,
+    'Only address to impact is measured; pose tracking is unreliable in the follow-through.',
+  ]) $('detDetails').append(node('p', '', l));
+  $('download').onclick = () => saveTrace(sw.trace);
+  show('detail');
+}
+
+function showError(sw, fromSession = false) {
+  const el = $('error'); el.innerHTML = '';
+  const e = sw.error || {};
+  el.append(node('strong', '', e instanceof SwingError ? 'Couldn\'t measure this swing' : 'Something went wrong'), node('p', '', e.message || ''));
+  const b = node('button', '', fromSession ? '‹ Back to all swings' : 'Try another video');
+  b.onclick = () => (fromSession ? show('session') : restart());
+  el.append(b);
+  if (sw.trace) {
+    const d = node('details'); d.append(node('summary', '', 'Details for the developer'));
+    const pre = node('pre', '', JSON.stringify({ code: e.code, ...(e.diagnostics || {}) }, null, 1));
+    pre.style.whiteSpace = 'pre-wrap'; pre.style.fontSize = '12px';
+    const s = node('button', '', 'Save trace (landmarks only, no video)'); s.onclick = () => saveTrace(sw.trace);
+    d.append(pre, s); el.append(d);
+  }
+  show('error');
+}
 
 // On iPhone this opens the share sheet (Save to Files, AirDrop, Mail); elsewhere a download.
 async function saveTrace(trace) {
@@ -34,116 +242,4 @@ async function saveTrace(trace) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-function show(section) {
-  for (const id of ['progress', 'error', 'results']) $(id).hidden = id !== section;
-}
-
-async function loadVideo(file) {
-  if (currentUrl) URL.revokeObjectURL(currentUrl);
-  currentUrl = URL.createObjectURL(file); // local blob URL: stays in this tab
-  video.src = currentUrl;
-  await new Promise((res, rej) => {
-    video.onloadeddata = res;
-    video.onerror = () => rej(new Error('This browser cannot play that video file. (iPhone HEVC videos may need Safari, or export as "Most Compatible".)'));
-  });
-}
-
-async function run(file) {
-  const heightCm = parseFloat($('height').value) || null;
-  $('input').hidden = true; show('progress'); lastTrace = null;
-  $('bar').value = 0; $('status').textContent = 'Loading pose model…';
-  try {
-    await loadVideo(file);
-    const name = file.name.replace(/\.[^.]+$/, '');
-    const t0 = performance.now();
-    const { trace, stats } = await extractTrace(video, {
-      file, name,
-      onProgress: (p) => { $('bar').value = p; },
-      onStatus: (s) => { $('status').textContent = s; },
-    });
-    lastTrace = trace;
-    stats.seconds = (performance.now() - t0) / 1000;
-    $('status').textContent = 'Measuring…';
-    const result = analyseSwing(trace, { heightCm });
-    await renderResults(result, trace, stats);
-    show('results');
-  } catch (e) {
-    console.error(e);
-    const el = $('error');
-    el.innerHTML = '';
-    const h = document.createElement('strong');
-    h.textContent = e instanceof SwingError ? 'Can\'t measure this swing' : 'Something went wrong';
-    const p = document.createElement('p'); p.textContent = e.message;
-    const b = document.createElement('button'); b.textContent = 'Try another video';
-    b.onclick = () => { el.hidden = true; $('input').hidden = false; $('file').value = ''; };
-    el.append(h, p, b);
-    if (lastTrace) {
-      // Help us fix it: landmarks only, never the video, and only if the user chooses to send it.
-      const d = document.createElement('details');
-      const sm = document.createElement('summary'); sm.textContent = 'Details for the developer';
-      const pre = document.createElement('pre'); pre.style.whiteSpace = 'pre-wrap'; pre.style.fontSize = '12px';
-      pre.textContent = JSON.stringify({ code: e.code, ...(e.diagnostics || {}) }, null, 1);
-      const s = document.createElement('button'); s.textContent = 'Save trace (landmarks only, no video)';
-      s.onclick = () => saveTrace(lastTrace);
-      d.append(sm, pre, s); el.append(d);
-    }
-    show('error');
-  }
-}
-
-function metricCard({ title, value, cm, detail, why }) {
-  const d = document.createElement('div'); d.className = 'metric';
-  const h = document.createElement('h3'); h.textContent = title;
-  const v = document.createElement('div'); v.className = 'value'; v.textContent = value;
-  d.append(h, v);
-  const subText = [cm, detail].filter(Boolean).join(' · ');
-  if (subText) { const s = document.createElement('div'); s.className = 'sub'; s.textContent = subText; d.append(s); }
-  const w = document.createElement('p'); w.className = 'why'; w.textContent = why; d.append(w);
-  return d;
-}
-
-async function renderResults(r, trace, stats) {
-  const banners = $('banners'); banners.innerHTML = '';
-  const banner = (text) => { const b = document.createElement('div'); b.className = 'banner'; b.textContent = text; banners.append(b); };
-  if (r.flags.slowMo) {
-    banner('Slow-motion video detected (the downswing takes longer than any real swing). Seconds shown are slowed and not real time. The ratios are still valid.');
-  }
-  if (stats.droppedFraction > 0.03) {
-    banner(`About ${Math.round(stats.droppedFraction * 100)}% of frames were skipped while tracking. Timings are still taken from real timestamps, but may be a frame or two out.`);
-  }
-  if (stats.delegate === 'CPU') banner('GPU unavailable: tracking ran on the CPU.');
-  if (r.flags.viewAmbiguous) banner('Camera angle is between face-on and down-the-line. For the most accurate numbers, film square-on to your chest or straight down the target line.');
-
-  const head = $('head'); head.innerHTML = '';
-  for (const row of headRows(r)) head.append(metricCard(row));
-  $('cmnote').hidden = !r.flags.heightCmUsed;
-  const tempo = $('tempo'); tempo.innerHTML = '';
-  for (const row of tempoRows(r)) tempo.append(metricCard(row));
-
-  const frames = $('frames'); frames.innerHTML = '';
-  const keys = [
-    ['address', r.phases.takeaway, 'Address'],
-    ['top', r.phases.top, 'Top'],
-    ['lowest', r.phases.lowest, 'Lowest (downswing)'],
-    ['impact', r.phases.impact, 'Impact'],
-  ];
-  for (const [which, ph, caption] of keys) {
-    await seek(video, ph.t + 0.001);
-    const c = document.createElement('canvas');
-    drawKeyFrame(c, video, r, which, trace.frames[ph.index]?.lm, caption);
-    frames.append(c);
-  }
-
-  const t = (x) => `${x.toFixed(3)} s`;
-  $('details').innerHTML = '';
-  const lines = [
-    `Takeaway ${t(r.phases.takeaway.t)}, top ${t(r.phases.top.t)}, hover ${t(r.phases.hoverStart.t)}–${t(r.phases.hoverEnd.t)}, impact ${t(r.phases.impact.t)}`,
-    `View: ${r.flags.view}` + (r.flags.view === 'face-on'
-      ? ` · target to frame ${r.flags.targetSign > 0 ? 'right' : 'left'} (from the hands through impact; works for left- and right-handers and mirrored video)` : ''),
-    `Peak hand speed ${r.debug.peakSpeedSpansPerS.toFixed(1)} body-spans/s · ${r.debug.frameCount} frames tracked in ${stats.seconds.toFixed(1)} s · ${stats.delegate} · ${stats.method === 'decode' ? 'direct decode' : `${stats.playbackRate}× playback`}`,
-    'Only address-to-impact is measured; pose tracking is unreliable in the follow-through.',
-  ];
-  for (const l of lines) { const p = document.createElement('p'); p.textContent = l; $('details').append(p); }
 }

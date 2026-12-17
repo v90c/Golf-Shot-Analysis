@@ -2,60 +2,109 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1412">
 <title>SwingCheck</title>
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
-<header>
-  <h1>SwingCheck</h1>
-  <p class="privacy">Your video never leaves your phone. Everything runs on this device: no upload, no server, nothing stored.</p>
+<header class="top">
+  <div class="brand">SwingCheck</div>
+  <div class="pill">🔒 Videos stay on your phone</div>
 </header>
 
 <main>
-  <section id="input" class="card">
-    <label class="drop" id="drop">
-      <input type="file" id="file" accept="video/*">
-      <span class="drop-main">Choose or drop a swing video</span>
-      <span class="drop-sub">Face-on (camera square to your chest), whole body in frame, feet included. One swing per clip.</span>
+  <!-- START -->
+  <section id="start" class="view">
+    <h1>See what your body does in your swing.</h1>
+    <p class="lead">Pick one swing or a whole session. You get head movement, tempo, and your key positions side by side.</p>
+    <label class="cta">
+      <input type="file" id="file" accept="video/*" multiple>
+      <span>Choose swing videos</span>
     </label>
-    <div class="row">
-      <label for="height">Your height (optional)</label>
+    <div class="height">
+      <label for="height">Your height</label>
       <input type="number" id="height" inputmode="numeric" min="120" max="220" placeholder="cm">
+      <span class="muted">optional, for centimetres</span>
     </div>
-    <p class="hint">Height only converts results to approximate centimetres. Without it you get % of body height.</p>
+    <details class="tips">
+      <summary>How to film</summary>
+      <ul>
+        <li><b>Whole body in shot</b>, feet included. Phone at about hip height, on a stand if you can.</li>
+        <li><b>Face-on</b> (camera square to your chest) measures everything. <b>From behind</b> measures everything except sideways drift.</li>
+        <li><b>Start recording before you set up</b> and stop after the finish. One swing per clip.</li>
+        <li>Slow-mo works too; times are marked as slowed, and ratios stay valid.</li>
+      </ul>
+    </details>
   </section>
 
-  <section id="progress" class="card" hidden>
-    <p id="status">Loading pose model…</p>
+  <!-- WORKING -->
+  <section id="working" class="view" hidden>
+    <h2 id="workTitle">Analysing…</h2>
     <progress id="bar" max="1" value="0"></progress>
+    <p id="workSub" class="muted">Loading the pose model…</p>
+    <ol id="workList" class="worklist"></ol>
+    <p class="muted small">Keep this page open. If you switch apps it pauses and carries on when you come back.</p>
   </section>
 
-  <section id="error" class="card error" hidden></section>
+  <!-- SESSION -->
+  <section id="session" class="view" hidden>
+    <h2 id="sessTitle"></h2>
+    <p id="sessSub" class="muted"></p>
+    <div id="sessBanners"></div>
+    <div id="tiles" class="tiles"></div>
 
-  <section id="results" hidden>
-    <div id="banners"></div>
-    <h2>Head</h2>
-    <div id="head" class="grid"></div>
-    <p id="cmnote" class="hint" hidden>Centimetres are approximate: they assume ear-to-ankle at address is about 0.80 × your standing height.</p>
-    <h2>Tempo</h2>
-    <div id="tempo" class="grid"></div>
-    <h2>Key positions</h2>
-    <p class="hint">White dashed lines: your head at address. Yellow: your head now. Blue ring: hands at address. Inset: head, 3× zoom.</p>
-    <div id="frames" class="frames"></div>
+    <div class="card">
+      <h3>Backswing : downswing</h3>
+      <p class="muted small">Each swing in the order you hit it. Target is about 3 : 1.</p>
+      <div id="tempoChart"></div>
+    </div>
+    <div class="card">
+      <h3>Head rise in the backswing</h3>
+      <p class="muted small" id="riseNote"></p>
+      <div id="riseChart"></div>
+    </div>
+    <div class="card">
+      <h3>Top of the backswing</h3>
+      <p class="muted small"><span class="key red"></span>Head height at address <span class="key blue"></span>Head position at address</p>
+      <div id="topGrid" class="thumbs"></div>
+    </div>
+    <div class="card">
+      <h3>All swings</h3>
+      <div id="swingList" class="swinglist"></div>
+    </div>
+    <button type="button" class="cta-btn" data-action="restart">Analyse more swings</button>
+  </section>
+
+  <!-- DETAIL -->
+  <section id="detail" class="view" hidden>
+    <button type="button" class="back" id="back">‹ All swings</button>
+    <h2 id="detTitle"></h2>
+    <div id="detBanners"></div>
+    <div id="detChips" class="chips"></div>
+    <h3 class="sect">Head</h3>
+    <div id="detHead" class="grid"></div>
+    <p id="cmnote" class="muted small" hidden>Centimetres are approximate: they assume ear-to-ankle at address is about 0.80 × your height.</p>
+    <h3 class="sect">Tempo</h3>
+    <div id="detTempo" class="grid"></div>
+    <h3 class="sect">Key positions</h3>
+    <p class="muted small"><span class="key red"></span>Head height at address <span class="key blue"></span>Head position at address <span class="key yellow"></span>Head now</p>
+    <div id="detFrames" class="frames"></div>
     <details class="card">
       <summary>Details</summary>
-      <div id="details"></div>
-      <button id="download" type="button">Download landmark trace (JSON)</button>
-      <p class="hint">The trace contains body landmark coordinates only, no video. It saves to this device.</p>
+      <div id="detDetails" class="muted small"></div>
+      <button id="download" type="button">Save landmark trace (no video)</button>
     </details>
-    <button id="again" type="button" class="primary">Analyse another swing</button>
+    <button type="button" class="cta-btn" data-action="restart">Analyse more swings</button>
   </section>
+
+  <!-- SINGLE-SWING ERROR -->
+  <section id="error" class="view card error" hidden></section>
 
   <video id="video" playsinline muted preload="auto" hidden></video>
 </main>
 
-<footer><a href="validate.html">Validation against hand measurements</a></footer>
-<script type="module" src="src/app.js?v=5"></script>
+<footer><a href="validate.html">Accuracy check against hand measurements</a></footer>
+<script type="module" src="src/app.js?v=6"></script>
 </body>
 </html>

@@ -31,6 +31,10 @@ Head extremes rather than head at the top frame: the hands plateau at the top fo
 
 **Camera view** is detected from shoulder separation at address (face-on ≈ 0.25–0.3 of span, down-the-line ≈ 0). Rise, drop, impact height and tempo work in both views; drift needs face-on.
 
+## Sessions
+
+Pick several clips at once. They're ordered by the number in the file name (shot order), analysed one after another, and shown as a session: tempo and head-rise charts across swings (3:1 target and session average as reference lines), a grid of every swing's top position, and a list where you tap a swing to see its detail. Verdicts appear only where a target is established: tempo near 3:1 and pause under 1.4×. Key frames are stored as compressed images rather than canvases, because iPhone Safari limits total canvas memory.
+
 ## Reading frames
 
 `src/decode.js`: the file is demuxed with mp4box.js and every frame is decoded with WebCodecs. There's no playback clock, so no frames are missed and it runs as fast as the phone can detect poses. The edit list is honoured (iPhone trims ~0.75 s at the start) and so is the rotation matrix. If the browser reclaims the decoder (app switched), it resumes from the last keyframe. Time-remapped files, unsupported codecs or browsers without WebCodecs fall back to the playback path in `src/pose.js`, which plays the clip slowed and pauses on each frame. Both keep the screen awake (Wake Lock) and continue when the page comes back into view.
