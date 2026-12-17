@@ -40,3 +40,6 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; }
 td, th { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: right; }
 td:first-child, th:first-child { text-align: left; }
 .pass { color: var(--accent); } .fail { color: var(--bad); } .info { color: var(--muted); }
+.clipbox { border-top: 1px solid var(--line); padding: 8px 0; }
+.clipbox h3 { font-size: 14px; margin: 4px 0; }
+select { font: inherit; font-size: 16px; padding: 6px; margin: 4px 0 8px; background: #0c100e; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; max-width: 100%; }

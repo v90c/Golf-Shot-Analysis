@@ -13,14 +13,20 @@
 </header>
 <main>
   <section class="card">
-    <p>Select the ground-truth clips (IMG_5776.MOV etc.; names are matched without extension). Each is tracked, measured as a 178 cm golfer, and compared with the hand measurements.</p>
+    <p>Select the ground-truth clips from Photos (several at once). Each is tracked, measured as a 178 cm golfer and compared with the hand measurements. If a clip's name doesn't match, pick it from the list. Keep the screen on while it runs.</p>
     <label class="drop"><input type="file" id="files" accept="video/*" multiple>
       <span class="drop-main">Choose ground-truth clips</span></label>
     <p id="status" class="hint"></p>
     <progress id="bar" max="1" value="0"></progress>
   </section>
-  <section class="card"><div id="out"></div>
-    <button id="dl" type="button" hidden>Download traces (JSON) for fixtures/landmarks/</button>
+  <section class="card">
+    <p id="summary"><strong></strong></p>
+    <div id="out"></div>
+    <div id="actions" hidden>
+      <button id="copy" type="button" class="primary">Copy results</button>
+      <button id="dl" type="button">Save traces (one JSON file)</button>
+      <p class="hint">Traces are body landmark coordinates only, no video.</p>
+    </div>
   </section>
   <video id="video" playsinline muted preload="auto" hidden></video>
 </main>

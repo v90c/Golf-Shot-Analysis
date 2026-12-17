@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Validate the analysis against hand-measured ground truth.
-// Needs landmark traces in fixtures/landmarks/<clip>.json, exported from validate.html
-// (or "Download landmark trace" in the app). Traces are landmarks only, never video.
+// Needs landmark traces in fixtures/landmarks/ (the bundle saved by validate.html,
+// or per-clip files from the app). Traces are landmarks only, never video.
 //
 //   node tools/validate.js            # all clips with a trace
 //   node tools/validate.js IMG_5777   # one clip
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { analyseSwing } from '../src/analysis.js';
 import { compareClip, formatReport } from '../src/compare.js';
 
@@ -14,12 +14,20 @@ const root = new URL('../', import.meta.url);
 const gt = JSON.parse(readFileSync(new URL('fixtures/ground-truth.json', root)));
 const only = process.argv.slice(2);
 
+// Traces: per-clip files (<clip>.json) and/or bundles ({ traces: [...] }) saved by validate.html,
+// where each trace carries the ground-truth clip it was matched to.
+const dir = new URL('fixtures/landmarks/', root);
+const byClip = new Map();
+for (const f of existsSync(dir) ? readdirSync(dir).filter((x) => x.endsWith('.json')) : []) {
+  const data = JSON.parse(readFileSync(new URL(f, dir)));
+  for (const tr of data.traces || [data]) byClip.set(tr.clip || tr.name || f.replace(/\.json$/, ''), tr);
+}
+
 const reports = [], missing = [];
 for (const clip of gt.clips) {
   if (only.length && !only.includes(clip.clip)) continue;
-  const f = new URL(`fixtures/landmarks/${clip.clip}.json`, root);
-  if (!existsSync(f)) { missing.push(clip.clip); continue; }
-  const trace = JSON.parse(readFileSync(f));
+  const trace = byClip.get(clip.clip);
+  if (!trace) { missing.push(clip.clip); continue; }
   try {
     const r = analyseSwing(trace, { heightCm: gt.golfer.heightCm });
     const rep = compareClip(clip, r);
