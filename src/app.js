@@ -1,9 +1,10 @@
-import { analyseSwing, SwingError } from './analysis.js?v=6';
-import { extractTrace, getLandmarker, seek } from './pose.js?v=6';
-import { drawKeyFrame, canvasToImg } from './render.js?v=6';
-import { headRows, tempoRows } from './format.js?v=6';
-import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=6';
-import { dotLineChart, barChart } from './charts.js?v=6';
+import { analyseSwing, SwingError } from './analysis.js?v=7';
+import { extractTrace, getLandmarker, seek } from './pose.js?v=7';
+import { drawKeyFrame, canvasToImg } from './render.js?v=7';
+import { headRows, tempoRows } from './format.js?v=7';
+import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=7';
+import { dotLineChart, barChart, timeLineChart } from './charts.js?v=7';
+import { scorecard, recommendations, story, sessionInsights } from './coach.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -105,6 +106,8 @@ function showSession() {
   const banners = $('sessBanners'); banners.innerHTML = '';
   if (S.slowMo) banners.append(node('div', 'banner', 'Some clips are slow motion: their seconds are slowed, but ratios are still valid.'));
 
+  renderFocus();
+
   const tiles = $('tiles'); tiles.innerHTML = '';
   const tile = (lbl, num, rng, verdict) => {
     const t = node('div', 'tile'); t.append(node('div', 'lbl', lbl), node('div', 'num', num));
@@ -164,6 +167,34 @@ function showSession() {
   show('session');
 }
 
+function renderFocus() {
+  const box = $('sessFocus'); box.innerHTML = '';
+  const I = sessionInsights(swings, heightCm);
+  if (!I) return;
+  if (I.focus) {
+    box.append(node('h3', 'sect', 'Your focus for this session'));
+    box.append(recCard(I.focus, { lead: true, count: `Seen in ${I.focus.count} of ${I.focus.of} swings` }));
+  } else {
+    const d = node('div', 'card rec good lead');
+    d.append(node('h4', '', 'Nothing stands out'), node('p', '', 'Every measured swing is in the good range on everything we measure.'));
+    box.append(d);
+  }
+  const d = node('div', 'card');
+  if (I.patterns.length > 1) {
+    d.append(node('h3', '', 'Patterns'));
+    const ul = node('ul', 'patterns');
+    for (const p of I.patterns) ul.append(node('li', '', p.text));
+    d.append(ul);
+  }
+  if (I.best && swings.filter((s) => s.result).length > 1) {
+    const sw = swings.find((s) => s.n === I.best.n);
+    const b = node('button', 'linkbtn', `Best swing: Swing ${sw.n}${I.best.flags ? '' : ' (nothing flagged)'} ›`);
+    b.onclick = () => showDetail(sw);
+    d.append(b);
+  }
+  if (d.childNodes.length) box.append(d);
+}
+
 const SHORT = {
   NO_SWING: 'No full swing found: tap for why', NO_IMPACT: 'Impact not found: tap for why',
   FEET_OUT_OF_FRAME: 'Feet out of frame', TRACKING_LOST: 'Lost track of the body', NO_POSE: 'No golfer found',
@@ -197,6 +228,11 @@ function showDetail(sw) {
   for (const v of [tempoVerdict(r.timing.tempo), pauseVerdict(r.timing.pause, r.timing.pauseIsStop)]) if (v) chips.append(chip(v));
   chips.append(node('span', 'chip', r.flags.view === 'face-on' ? 'Face-on' : 'From behind'));
 
+  $('detStory').textContent = story(r, heightCm);
+  renderRecs(r);
+  renderScore(r);
+  renderHeadChart(r);
+
   $('detHead').innerHTML = ''; for (const row of headRows(r)) $('detHead').append(metricCard(row));
   $('cmnote').hidden = !r.flags.heightCmUsed;
   $('detTempo').innerHTML = ''; for (const row of tempoRows(r)) $('detTempo').append(metricCard(row));
@@ -213,6 +249,76 @@ function showDetail(sw) {
   ]) $('detDetails').append(node('p', '', l));
   $('download').onclick = () => saveTrace(sw.trace);
   show('detail');
+}
+
+// A recommendation: what we saw, what to change, a drill, and (folded) why it matters.
+function recCard(rec, { lead = false, count } = {}) {
+  const d = node('div', `card rec ${rec.level}${lead ? ' lead' : ''}`);
+  const top = node('div', 'rectop');
+  top.append(node('h4', '', rec.title), levelChip(rec.level));
+  d.append(top);
+  if (count) d.append(node('p', 'count', count));
+  const p = (lbl, text) => { const e = node('p'); e.append(node('b', '', `${lbl} `), text); return e; };
+  d.append(p('What we saw:', rec.saw), p('Change:', rec.fix), p('Drill:', rec.drill));
+  const w = node('details'); w.append(node('summary', '', 'Why this matters'), node('p', '', rec.why));
+  d.append(w);
+  return d;
+}
+const LEVEL_TXT = { good: '✓ Good', watch: '! Watch', work: '! Work on' };
+const levelChip = (level) => node('span', `chip ${level}`, LEVEL_TXT[level]);
+
+function renderRecs(r) {
+  const recs = recommendations(r, heightCm), box = $('detRecs');
+  box.innerHTML = '';
+  if (!recs.length) {
+    $('recHead').textContent = 'What to work on';
+    const d = node('div', 'card rec good lead');
+    d.append(node('h4', '', 'Nothing stands out'), node('p', '', 'Everything we measured is in the good range. Keep this swing as your reference and compare future sessions to it.'));
+    box.append(d);
+    return;
+  }
+  $('recHead').textContent = 'Work on this first';
+  box.append(recCard(recs[0], { lead: true }));
+  if (recs.length > 1) {
+    const more = node('details', 'more');
+    more.append(node('summary', '', `${recs.length - 1} more thing${recs.length > 2 ? 's' : ''} to work on later`));
+    for (const rec of recs.slice(1)) more.append(recCard(rec));
+    box.append(more);
+  }
+}
+
+function renderScore(r) {
+  const box = $('detScore'); box.innerHTML = '';
+  for (const c of scorecard(r, heightCm)) {
+    const row = node('details', 'srow');
+    const sum = node('summary');
+    const left = node('div', 'sl'); left.append(node('div', 'sname', c.name), node('div', 'sval', c.value));
+    sum.append(left, levelChip(c.level));
+    row.append(sum, node('p', 'smean', c.meaning), node('p', 'swhy', c.why));
+    box.append(row);
+  }
+  if (!r.measures.drift) {
+    const n = node('p', 'muted small', 'Head drift toward the target needs a face-on video (camera facing your chest).');
+    box.append(n);
+  }
+}
+
+function renderHeadChart(r) {
+  const cm = heightCm != null, k = cm ? heightCm / 100 : 1;
+  const unit = cm ? 'cm' : '%';
+  const ys = r.series.up.map((v) => v * k), xs = r.series.t;
+  const P = r.phases, t0 = P.takeaway.t;
+  $('headNote').textContent = `${cm ? 'Centimetres, approximate' : '% of your height'}: above the line = head higher than at address. Tap the line to read it.`;
+  if (xs.length < 3) { $('headChart').textContent = ''; return; }
+  timeLineChart($('headChart'), {
+    xs, ys,
+    markers: [{ x: P.highest.t - t0, name: 'Top' }, { x: P.lowest.t - t0, name: 'Low' }, { x: P.impact.t - t0, name: 'Impact' }]
+      .filter((m) => m.x >= xs[0] && m.x <= xs[xs.length - 1]),
+    refs: [{ value: 0, name: 'address' }],
+    fmtTick: (v) => (Math.abs(v) < 1e-9 ? '0' : `${v > 0 ? '+' : ''}${Number.isInteger(Math.round(v * 100) / 100) ? v.toFixed(0) : v.toFixed(1)}`),
+    tip: (x, y) => `${x < 0 ? 'Address' : `${x.toFixed(2)} s into swing`} · ${y >= 0 ? '+' : '−'}${Math.abs(y).toFixed(1)} ${unit}`,
+    ariaLabel: 'Head height compared with address, from takeaway to impact',
+  });
 }
 
 function showError(sw, fromSession = false) {

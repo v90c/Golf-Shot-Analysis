@@ -17,6 +17,7 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 // Verdicts only where the target is established: tempo near 3:1, pause under 1.4x.
 export function tempoVerdict(tempo) {
   if (tempo == null) return null;
+  tempo = Math.round(tempo * 10) / 10; // judge the number the user sees
   if (tempo >= 2.5 && tempo <= 3.5) return { level: 'good', text: 'Near 3 : 1' };
   if (tempo < 2.5) return { level: 'warn', text: 'Below 3 : 1' };
   return { level: 'warn', text: 'Above 3 : 1' };

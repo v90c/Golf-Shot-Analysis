@@ -313,6 +313,16 @@ export function analyseSwing(trace, opts = {}) {
   const tempo = downswing > 0 ? backswing / downswing : null;
   const pause = downswing > 0 ? hover / downswing : null;
 
+  // Head height through the swing for charting: % of height above address, from just before
+  // takeaway to just after impact (time relative to takeaway).
+  const series = { t: [], up: [] };
+  const toPct = (spansV) => spansV * C.spanToHeight * 100;
+  for (let i = 0; i < n; i++) {
+    if (t[i] < t[P.takeaway] - 0.25 || t[i] > t[P.impact] + 0.05 || !headTopS[i]) continue;
+    series.t.push(t[i] - t[P.takeaway]);
+    series.up.push(toPct((addrHead.y - headTopS[i].y) / span));
+  }
+
   const at = (i) => ({ index: i, t: t[i] });
   return {
     ok: true,
@@ -322,6 +332,7 @@ export function analyseSwing(trace, opts = {}) {
       impact: at(P.impact), peakSpeed: at(P.peak),
     },
     measures,
+    series,
     timing: {
       backswingS: backswing, hoverS: hover, downswingS: downswing,
       tempo, pause, pauseIsStop: pause != null && pause > C.pauseRatio,

@@ -92,3 +92,56 @@ export function barChart(container, { points, refs = [], fmtTick = String, ariaL
   });
   refLines(f, refs);
 }
+
+// A continuous series over time with labelled phase markers and a crosshair tooltip.
+export function timeLineChart(container, { xs, ys, markers = [], refs = [], fmtTick = String, tip, ariaLabel }) {
+  const lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
+  const padV = Math.max(0.3, (hi - lo) * 0.18);
+  const yMin = lo - padV, yMax = hi + padV;
+  const x0 = xs[0], x1 = xs[xs.length - 1];
+  container.innerHTML = ''; container.classList.add('chart');
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': ariaLabel });
+  container.append(svg);
+  const tipEl = document.createElement('div'); tipEl.className = 'tip'; tipEl.hidden = true; container.append(tipEl);
+  const pw = W - PAD.l - PAD.r, ph = H - PAD.t - PAD.b;
+  const X = (x) => PAD.l + ((x - x0) / (x1 - x0)) * pw;
+  const Y = (v) => PAD.t + ph - ((v - yMin) / (yMax - yMin)) * ph;
+  const step = niceStep(yMax - yMin);
+  for (let v = Math.ceil(yMin / step) * step; v <= yMax + 1e-9; v += step) {
+    el('line', { x1: PAD.l, x2: W - PAD.r, y1: Y(v), y2: Y(v), class: 'grid' }, svg);
+    el('text', { x: PAD.l - 6, y: Y(v) + 4, class: 'tick', 'text-anchor': 'end' }, svg).textContent = fmtTick(v);
+  }
+  // Labels under the plot; when two markers sit close, push them apart (end / start anchored).
+  markers.forEach((m, i) => {
+    el('line', { x1: X(m.x), x2: X(m.x), y1: PAD.t, y2: PAD.t + ph, class: 'marker' }, svg);
+    const prev = markers[i - 1], next = markers[i + 1];
+    const near = (a) => a && Math.abs(X(a.x) - X(m.x)) < 44;
+    const anchor = near(next) ? 'end' : near(prev) ? 'start' : 'middle';
+    const dx = anchor === 'end' ? 3 : anchor === 'start' ? -3 : 0;
+    el('text', { x: X(m.x) + dx, y: H - 6, class: 'tick', 'text-anchor': anchor }, svg).textContent = m.name;
+  });
+  for (const r of refs) {
+    el('line', { x1: PAD.l, x2: W - PAD.r, y1: Y(r.value), y2: Y(r.value), class: 'ref' }, svg);
+    el('text', { x: W - PAD.r + 6, y: Y(r.value) + 4, class: 'reflabel' }, svg).textContent = r.name;
+  }
+  el('path', { d: xs.map((x, i) => `${i ? 'L' : 'M'}${X(x)},${Y(ys[i])}`).join(''), class: 'series-line' }, svg);
+  for (const m of markers) {
+    const i = xs.reduce((b, x, k) => (Math.abs(x - m.x) < Math.abs(xs[b] - m.x) ? k : b), 0);
+    el('circle', { cx: X(xs[i]), cy: Y(ys[i]), r: 4.5, class: 'dot' }, svg);
+  }
+  const cross = el('line', { y1: PAD.t, y2: PAD.t + ph, class: 'cross', visibility: 'hidden' }, svg);
+  const dot = el('circle', { r: 5, class: 'dot', visibility: 'hidden' }, svg);
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect(), s = r.width / W;
+    const x = x0 + (((ev.clientX - r.left) / s - PAD.l) / pw) * (x1 - x0);
+    const i = xs.reduce((b, v, k) => (Math.abs(v - x) < Math.abs(xs[b] - x) ? k : b), 0);
+    cross.setAttribute('x1', X(xs[i])); cross.setAttribute('x2', X(xs[i])); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', X(xs[i])); dot.setAttribute('cy', Y(ys[i])); dot.setAttribute('visibility', 'visible');
+    tipEl.textContent = tip(xs[i], ys[i]); tipEl.hidden = false;
+    tipEl.style.left = `${Math.min(r.width - 140, Math.max(0, X(xs[i]) * s - 60))}px`;
+    tipEl.style.top = `${Math.max(0, Y(ys[i]) * s - 46)}px`;
+  };
+  svg.addEventListener('pointermove', move); svg.addEventListener('pointerdown', move);
+  svg.addEventListener('pointerleave', () => { tipEl.hidden = true; cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
+  svg.style.touchAction = 'pan-y';
+}

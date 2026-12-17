@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1412">
 <title>SwingCheck</title>
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 <header class="top">
@@ -52,6 +52,7 @@
     <h2 id="sessTitle"></h2>
     <p id="sessSub" class="muted"></p>
     <div id="sessBanners"></div>
+    <div id="sessFocus"></div>
     <div id="tiles" class="tiles"></div>
 
     <div class="card">
@@ -73,6 +74,7 @@
       <h3>All swings</h3>
       <div id="swingList" class="swinglist"></div>
     </div>
+    <p class="muted small">Good / Watch / Work-on ranges are provisional: based on standard coaching guidance, still being checked against measured swings.</p>
     <button type="button" class="cta-btn" data-action="restart">Analyse more swings</button>
   </section>
 
@@ -82,19 +84,36 @@
     <h2 id="detTitle"></h2>
     <div id="detBanners"></div>
     <div id="detChips" class="chips"></div>
-    <h3 class="sect">Head</h3>
-    <div id="detHead" class="grid"></div>
-    <p id="cmnote" class="muted small" hidden>Centimetres are approximate: they assume ear-to-ankle at address is about 0.80 × your height.</p>
-    <h3 class="sect">Tempo</h3>
-    <div id="detTempo" class="grid"></div>
+    <div class="card story"><p id="detStory"></p></div>
+
+    <h3 class="sect" id="recHead">Work on this first</h3>
+    <div id="detRecs"></div>
+
+    <h3 class="sect">Scorecard</h3>
+    <p class="muted small">Tap a row to see why it matters.</p>
+    <div id="detScore" class="card score"></div>
+
+    <div class="card">
+      <h3>Head height through the swing</h3>
+      <p class="muted small" id="headNote"></p>
+      <div id="headChart"></div>
+    </div>
+
     <h3 class="sect">Key positions</h3>
     <p class="muted small"><span class="key red"></span>Head height at address <span class="key blue"></span>Head position at address <span class="key yellow"></span>Head now</p>
     <div id="detFrames" class="frames"></div>
     <details class="card">
-      <summary>Details</summary>
+      <summary>All the numbers</summary>
+      <div id="detHead" class="grid"></div>
+      <p id="cmnote" class="muted small" hidden>Centimetres are approximate: they assume ear-to-ankle at address is about 0.80 × your height.</p>
+      <div id="detTempo" class="grid"></div>
+    </details>
+    <details class="card">
+      <summary>Technical details</summary>
       <div id="detDetails" class="muted small"></div>
       <button id="download" type="button">Save landmark trace (no video)</button>
     </details>
+    <p class="muted small">Good / Watch / Work-on ranges are provisional: based on standard coaching guidance, still being checked against measured swings.</p>
     <button type="button" class="cta-btn" data-action="restart">Analyse more swings</button>
   </section>
 
@@ -105,6 +124,6 @@
 </main>
 
 <footer><a href="validate.html">Accuracy check against hand measurements</a></footer>
-<script type="module" src="src/app.js?v=6"></script>
+<script type="module" src="src/app.js?v=7"></script>
 </body>
 </html>

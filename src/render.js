@@ -18,7 +18,7 @@ export function drawKeyFrame(canvas, video, result, which, opts = {}) {
   const cx = Math.max(0, Math.min(video.videoWidth - cw, g.addrHead.x - cw / 2));
   const cy = Math.max(0, Math.min(video.videoHeight - ch, g.addrHead.y - 0.28 * span));
   const outW = opts.compact ? 420 : 600, scale = outW / cw;
-  const bar = opts.compact ? 54 : 44;
+  const bar = opts.compact ? 54 : 72;
   canvas.width = outW; canvas.height = Math.round(ch * scale) + (opts.caption ? bar : 0) + (opts.footer ? bar : 0);
   const ctx = canvas.getContext('2d');
   const top = opts.caption ? bar : 0;
@@ -44,7 +44,7 @@ export function drawKeyFrame(canvas, video, result, which, opts = {}) {
   }
   if (opts.inset && head) drawInset(ctx, video, g, head, scale, outW, top);
 
-  const fs = opts.compact ? 30 : 24;
+  const fs = opts.compact ? 30 : 46;
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   if (opts.caption) {
     ctx.fillStyle = '#0b0f0d'; ctx.fillRect(0, 0, outW, bar);
@@ -74,7 +74,7 @@ function drawInset(ctx, video, g, head, mainScale, canvasW, top) {
   ctx.beginPath(); ctx.arc(X(head.x), Y(head.y), 6, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
   ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(ox, oy, size, size);
-  ctx.font = '600 13px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '700 24px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
   ctx.fillText('head 3× zoom', ox + size - 6, oy + size - 6);
 }
 
