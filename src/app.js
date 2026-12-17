@@ -1,10 +1,10 @@
-import { analyseSwing, SwingError } from './analysis.js?v=10';
-import { extractTrace, getLandmarker, resetLandmarker, seek } from './pose.js?v=10';
-import { drawKeyFrame, canvasToImg } from './render.js?v=10';
-import { headRows, tempoRows } from './format.js?v=10';
-import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=10';
-import { dotLineChart, barChart, timeLineChart } from './charts.js?v=10';
-import { scorecard, recommendations, story, sessionInsights, strengths } from './coach.js?v=10';
+import { analyseSwing, SwingError } from './analysis.js?v=11';
+import { extractTrace, getLandmarker, resetLandmarker, seek } from './pose.js?v=11';
+import { drawKeyFrame, canvasToImg } from './render.js?v=11';
+import { headRows, tempoRows } from './format.js?v=11';
+import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=11';
+import { dotLineChart, barChart, timeLineChart } from './charts.js?v=11';
+import { scorecard, recommendations, story, sessionInsights, strengths, explainHeadChart, explainTempoChart, explainRiseChart } from './coach.js?v=11';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -139,10 +139,17 @@ function showSession() {
   renderFocus();
 
   const tiles = $('tiles'); tiles.innerHTML = '';
+  const HINT = {
+    Tempo: 'Backswing time ÷ downswing time. Aim for 3 : 1.',
+    'Pause at top': 'Time stopped at the top ÷ downswing time. Under 1.4× is smooth.',
+    'Head rise': 'How far your head went up from address to the top. Closer to 0 is better.',
+    'Drop into downswing': 'How far your head dipped from the top to its lowest point as you started down.',
+  };
   const tile = (lbl, num, rng, verdict) => {
     const t = node('div', 'tile'); t.append(node('div', 'lbl', lbl), node('div', 'num', num));
     if (rng) t.append(node('div', 'rng', rng));
     if (verdict) t.append(chip(verdict));
+    if (HINT[lbl]) t.append(node('div', 'hint', HINT[lbl]));
     tiles.append(t);
   };
   const cmMode = heightCm != null;
@@ -174,6 +181,14 @@ function showSession() {
     yTitle: cmMode ? 'head rise, cm' : 'head rise, % height', seriesName: 'Head rise',
     ariaLabel: 'Head rise per swing',
   });
+
+  explainBox('tempoExplain', explainTempoChart(swings));
+  explainBox('riseExplain', explainRiseChart(swings, heightCm));
+  explainBox('topExplain', [
+    'Every swing at the top of the backswing, side by side. Tap one to see that swing in full.',
+    'Red line: your head height at address. Head above the line = you stood up going back.',
+    'Blue line: your head position at address. The number underneath is how far your head rose.',
+  ], 'How to read these pictures');
 
   const grid = $('topGrid'); grid.innerHTML = '';
   for (const s of ok) {
@@ -266,6 +281,8 @@ function showDetail(sw) {
   renderRecs(r);
   renderScore(r);
   renderHeadChart(r);
+  explainBox('headExplain', explainHeadChart(r, heightCm));
+  explainBox('framesExplain', explainFrames(r), 'How to read these pictures');
 
   $('detHead').innerHTML = ''; for (const row of headRows(r)) $('detHead').append(metricCard(row));
   $('cmnote').hidden = !r.flags.heightCmUsed;
@@ -348,15 +365,42 @@ function renderScore(r) {
     : 'Filmed from behind. Film face-on as well to check hip sway, weight shift, head drift and reverse spine.';
   box.append(node('p', 'muted small', note));
 }
+// One scorecard line: name, your number, verdict and what it means are always shown;
+// tap for the good range, how it was measured and why it matters.
 function scoreRow(box, c) {
-  {
-    const row = node('details', 'srow');
-    const sum = node('summary');
-    const left = node('div', 'sl'); left.append(node('div', 'sname', c.name), node('div', 'sval', c.value));
-    sum.append(left, levelChip(c.level));
-    row.append(sum, node('p', 'smean', c.meaning), node('p', 'swhy', c.why));
-    box.append(row);
-  }
+  const row = node('details', 'srow');
+  const sum = node('summary');
+  const left = node('div', 'sl');
+  left.append(node('div', 'sname', c.name), node('div', 'sval', c.value), node('div', 'smean', c.meaning), node('div', 'smore', 'More detail ›'));
+  sum.append(left, levelChip(c.level));
+  row.append(sum);
+  const p = (lbl, text) => { if (!text) return; const e = node('p', 'sdet'); e.append(node('b', '', `${lbl}: `), text); row.append(e); };
+  p('Target', c.range);
+  p('How we measured it', c.how);
+  p('Why it matters', c.why);
+  box.append(row);
+}
+
+// "What this shows" box under a chart or picture.
+function explainBox(id, lines, title = 'What this shows') {
+  const box = $(id); box.innerHTML = '';
+  if (!lines.length) return;
+  box.className = 'explain';
+  box.append(node('h4', '', title));
+  const ul = node('ul');
+  for (const l of lines) ul.append(node('li', '', l));
+  box.append(ul);
+}
+
+function explainFrames(r) {
+  const u = (p) => (heightCm ? `${p >= 0 ? '+' : '−'}${Math.abs((p * heightCm) / 100).toFixed(1)} cm` : `${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}% of your height`);
+  return [
+    'Four moments from your swing: Address (set up), Top (highest point of your head going back), Lowest in downswing, and Impact.',
+    'Red line: your head height at address. If your head is above it, you have stood up; below it, you have dipped.',
+    'Blue line: where your head was at address. Moving off it sideways means your head has shifted.',
+    'Yellow ring: where your head is in that picture. The box in the corner zooms in on your head 3×.',
+    `In your swing: ${u(r.measures.rise.pctHeight)} at the top, ${u(r.measures.impactVsAddress.pctHeight)} at impact.`,
+  ];
 }
 
 function renderHeadChart(r) {

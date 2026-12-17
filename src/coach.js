@@ -147,7 +147,116 @@ export function scorecard(r, heightCm) {
       why: 'A pause at the top is not the same as a slow backswing, and is worse: you lose the stretch that powers the downswing. Under about 1.4× the downswing time is a transition; above that is a stop.',
     });
   }
-  return out.map((x) => ({ ...x, label: LABEL[x.level] }));
+  return out.map((x) => ({ ...x, label: LABEL[x.level], ...explainRow(x.key, r, heightCm) }));
+}
+
+// ---------- plain-English explanations: the good range and how each number was measured ----------
+function explainRow(key, r, heightCm) {
+  const d = (p) => dist(p, heightCm), R = RANGES, T = r.timing, B = r.body || {};
+  const s2 = (x) => `${x.toFixed(2)} s`;
+  const slow = r.flags.slowMo ? ' This video is slow motion, so the seconds are slowed down, but the ratio is still right.' : '';
+  switch (key) {
+    case 'rise': return {
+      range: `Good: rising less than ${d(R.rise.good)}. Work on it above ${d(R.rise.work)}.`,
+      how: 'We track the midpoint of your ears. This is the highest your head got between starting the backswing and the top, compared with where it was at address.',
+    };
+    case 'drift': return {
+      range: `Good: less than ${d(R.drift.good)}. Work on it above ${d(R.drift.work)}.`,
+      how: 'Sideways position of your head at the top compared with address. Only possible on a face-on video, where sideways in the picture is toward the target.',
+    };
+    case 'squat': return {
+      range: `Good: a drop of ${d(R.squatMin)} to ${d(R.squat.good)}. Less means arms only; more than ${d(R.squat.work)} is diving.`,
+      how: 'From the highest point of your head in the backswing down to its lowest point before impact.',
+    };
+    case 'impact': return {
+      range: `Good: within ${d(R.impact.good)} of address. Work on it beyond ${d(R.impact.work)}.`,
+      how: 'Height of your head in the impact frame (hands back at the ball) compared with address.',
+    };
+    case 'earlyExt': return {
+      range: `Good: less than ${d(R.earlyExt.good)} toward the ball. Work on it above ${d(R.earlyExt.work)}.`,
+      how: 'We track the midpoint of your hips. This is how far it moved toward the ball between address and impact. Coaches check it by drawing a line down your backside at address and watching whether you move off it.',
+    };
+    case 'posture': {
+      const a = B.spineAddrDeg, i = a != null && B.postureLossDeg != null ? a - B.postureLossDeg : null;
+      return {
+        range: `Good: within ${R.postureLoss.good}° of address. Work on it above ${R.postureLoss.work}°.`,
+        how: a != null && i != null
+          ? `The line from your hips to your shoulders leans ${a.toFixed(0)}° forward at address and ${i.toFixed(0)}° at impact. The difference is how much you stood up.`
+          : 'The forward lean of the line from your hips to your shoulders, at impact compared with address.',
+      };
+    }
+    case 'sway': return {
+      range: `Good: less than ${d(R.sway.good)}. Work on it above ${d(R.sway.work)}.`,
+      how: 'Sideways position of the midpoint of your hips at the top compared with address, away from the target.',
+    };
+    case 'reverseSpine': return {
+      range: `Good: upper body upright or leaning away from the target. Watch above ${R.reverseSpine.good}° toward it, work on it above ${R.reverseSpine.work}°.`,
+      how: 'Angle of the line from your hips to your shoulders at the top, compared with straight up.',
+    };
+    case 'hipShift': return {
+      range: `Good: at least ${d(R.hipShift.good)} toward the target. Below ${d(R.hipShift.work)} is hanging back.`,
+      how: 'How far the midpoint of your hips moved toward the target between address and impact.',
+    };
+    case 'tempo': return {
+      range: `Good: ${R.tempo.goodLo} to ${R.tempo.goodHi} : 1. Below ${R.tempo.workLo} : 1 is rushed.`,
+      how: `Backswing ${s2(T.backswingS)} (start of takeaway to the top) ÷ downswing ${s2(T.downswingS)} (top to impact) = ${(T.backswingS / T.downswingS).toFixed(1)}. A pause at the top is not counted in either.${slow}`,
+    };
+    case 'pause': return {
+      range: `Good: under ${R.pause}× the downswing time (a transition). Above that is a stop.`,
+      how: `Your hands were parked at the top for ${s2(T.hoverS)}; your downswing took ${s2(T.downswingS)}. ${s2(T.hoverS)} ÷ ${s2(T.downswingS)} = ${(T.hoverS / T.downswingS).toFixed(1)}×.${slow}`,
+    };
+    default: return {};
+  }
+}
+
+// ---------- "What this shows" for each chart ----------
+const fmtS = (v, heightCm) => dist(v, heightCm, true);
+
+// Head height through one swing.
+export function explainHeadChart(r, heightCm) {
+  const S = r.series, P = r.phases, t0 = P.takeaway.t;
+  const at = (t) => { let b = 0; S.t.forEach((x, k) => { if (Math.abs(x - (t - t0)) < Math.abs(S.t[b] - (t - t0))) b = k; }); return S.up[b]; };
+  const hi = at(P.highest.t), lo = at(P.lowest.t), im = at(P.impact.t);
+  return [
+    'The blue line follows your head from address (left) to impact (right). The orange line at 0 is where your head started.',
+    `Going back it went up to ${fmtS(hi, heightCm)} at the top${hi > RANGES.rise.good ? ': that rise is you standing up' : ': you kept your height'}.`,
+    `Starting down it dropped to ${fmtS(lo, heightCm)} (the "Low" marker), then was at ${fmtS(im, heightCm)} at impact.`,
+    'What good looks like: a nearly flat line going back, a small dip as you start down, and back close to 0 at impact.',
+  ];
+}
+
+// Tempo across a session. swings: [{ n, result? }]
+export function explainTempoChart(swings) {
+  const ok = swings.filter((s) => s.result && s.result.timing.tempo != null);
+  if (!ok.length) return [];
+  const v = ok.map((s) => ({ n: s.n, t: s.result.timing.tempo }));
+  const avg = v.reduce((a, x) => a + x.t, 0) / v.length;
+  const best = v.slice().sort((a, b) => Math.abs(a.t - 3) - Math.abs(b.t - 3))[0];
+  const inRange = v.filter((x) => x.t >= RANGES.tempo.goodLo && x.t <= RANGES.tempo.goodHi).length;
+  const out = [
+    `Each dot is one swing, numbered 1, 2, 3… in the order you hit them. The higher the dot, the longer your backswing took compared with your downswing.`,
+    `Orange line: the 3 : 1 target. Green line: your average, ${avg.toFixed(1)} : 1. Dots below the orange line mean you rushed down from the top.`,
+    `${inRange} of ${v.length} swing${v.length > 1 ? 's were' : ' was'} in the good range (${RANGES.tempo.goodLo}–${RANGES.tempo.goodHi}). Closest to 3 : 1: swing ${best.n} at ${best.t.toFixed(1)} : 1.`,
+  ];
+  if (v.length > 2) {
+    const sd = Math.sqrt(v.reduce((a, x) => a + (x.t - avg) ** 2, 0) / v.length);
+    out.push(sd < 0.3 ? 'Your rhythm was consistent from swing to swing: a good base to build on.' : 'Your rhythm changed a lot from swing to swing. Being consistent matters as much as hitting 3 : 1.');
+  }
+  return out;
+}
+
+// Head rise across a session.
+export function explainRiseChart(swings, heightCm) {
+  const ok = swings.filter((s) => s.result);
+  if (!ok.length) return [];
+  const v = ok.map((s) => ({ n: s.n, p: s.result.measures.rise.pctHeight }));
+  const worst = v.slice().sort((a, b) => b.p - a.p)[0], best = v.slice().sort((a, b) => a.p - b.p)[0];
+  const good = v.filter((x) => x.p <= RANGES.rise.good).length;
+  return [
+    'Each bar is one swing, in the order you hit them. The bar shows how far your head rose from address to the top of the backswing. 0 means it held its height.',
+    `Good is under ${dist(RANGES.rise.good, heightCm)}. ${good} of ${v.length} swing${v.length > 1 ? 's were' : ' was'} under that.`,
+    v.length > 1 ? `Most rise: swing ${worst.n} (${dist(worst.p, heightCm)}). Least: swing ${best.n} (${dist(best.p, heightCm)}).` : `This swing: ${dist(worst.p, heightCm)}.`,
+  ];
 }
 
 // ---------- recommendations ----------

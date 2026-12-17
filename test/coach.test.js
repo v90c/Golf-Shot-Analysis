@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scorecard, recommendations, story, sessionInsights, strengths, dist } from '../src/coach.js';
+import { scorecard, recommendations, story, sessionInsights, strengths, dist, explainHeadChart, explainTempoChart, explainRiseChart } from '../src/coach.js';
 import { analyseSwing } from '../src/analysis.js';
 import { makeSwing } from './synth.js';
 
@@ -98,4 +98,29 @@ test('session strengths: things done well on most swings', () => {
   const ins = sessionInsights(swings, H);
   assert.ok(ins.strengths.some((s) => s.key === 'tempo' && s.count === 3));
   assert.ok(!ins.strengths.some((s) => s.key === 'rise'));
+});
+
+test('every scorecard line explains its range and how it was measured', () => {
+  for (const view of ['face-on', 'down-the-line']) {
+    for (const c of scorecard(swing({ view, drift_cm: 0.5 }), H)) {
+      assert.match(c.range, /Good/, `${view} ${c.key}`);
+      assert.ok(c.how && c.how.length > 30, `${view} ${c.key}`);
+    }
+  }
+});
+
+test('tempo explanation shows the actual division', () => {
+  const r = swing({ bsS: 0.51, hoverS: 0.1, dsS: 0.17 });
+  const how = scorecard(r, H).find((c) => c.key === 'tempo').how;
+  assert.match(how, /Backswing 0\.\d\d s .* ÷ downswing 0\.\d\d s .* = \d\.\d/);
+});
+
+test('chart explanations use the golfer\'s numbers', () => {
+  const r = swing({ rise_cm: 4 });
+  assert.match(explainHeadChart(r, H).join(' '), /\+4\.\d cm at the top: that rise is you standing up/);
+  const swings = [1, 2, 3].map((n) => ({ n, result: swing({ bsS: 0.3 + 0.1 * n, seed: n }) }));
+  const t = explainTempoChart(swings).join(' ');
+  assert.match(t, /numbered 1, 2, 3/);
+  assert.match(t, /Closest to 3 : 1: swing 3/);
+  assert.match(explainRiseChart(swings, H).join(' '), /of 3 swings were under that/);
 });

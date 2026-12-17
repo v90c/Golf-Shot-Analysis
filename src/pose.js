@@ -5,7 +5,7 @@ const MP_VERSION = '1.4.0';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
 
-import { demux, decodeAll } from './decode.js?v=10';
+import { demux, decodeAll } from './decode.js?v=11';
 
 let landmarkerP = null;
 let lastTs = 0; // VIDEO mode needs strictly increasing timestamps across every call
