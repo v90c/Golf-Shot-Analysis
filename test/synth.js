@@ -23,7 +23,7 @@ export const DEFAULTS = {
   preS: 0.6, fidget: true, addrS: 1.0, bsS: 0.30, hoverS: 0.15, dsS: 0.17, ftS: 0.5, tailS: 0.4,
   rise_cm: 1.0, squat_cm: 3.0, drift_cm: 2.0, impact_cm: -0.5, // impact_cm: head height at impact vs address
   noisePx: 0, garbage: false, ankleVis: 0.95, feetOut: false, seed: 1,
-  thetaTop: 2.3,
+  thetaTop: 2.3, view: 'face-on',
 };
 
 export function makeSwing(opts = {}) {
@@ -88,11 +88,13 @@ export function makeSwing(opts = {}) {
     };
     put(7, headN, -0.04 * spanPx); put(8, headN, 0.04 * spanPx);
     put(15, hands, -0.02 * spanPx); put(16, hands, 0.02 * spanPx);
+    const sh = o.view === 'face-on' ? 0.13 * spanPx : 0.01 * spanPx;
+    put(11, shoulder, -sh); put(12, shoulder, sh);
     const av = o.feetOut ? 0.1 : o.ankleVis;
     put(27, ankle, -0.08 * spanPx, av); put(28, ankle, 0.08 * spanPx, av);
     if (o.mirrored) {
       for (const p of lm) p[0] = 1 - p[0];
-      for (const [a, b] of [[7, 8], [15, 16], [27, 28]]) [lm[a], lm[b]] = [lm[b], lm[a]];
+      for (const [a, b] of [[7, 8], [11, 12], [15, 16], [27, 28]]) [lm[a], lm[b]] = [lm[b], lm[a]];
     }
     frames.push({ t: tv, lm });
   }

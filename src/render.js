@@ -58,13 +58,15 @@ export function drawKeyFrame(canvas, video, result, which, lm, caption) {
     ctx.beginPath(); ctx.arc(X(head.x), Y(head.y), 0.07 * span * scale, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(X(head.x) - 6, Y(head.y)); ctx.lineTo(X(head.x) + 6, Y(head.y)); ctx.stroke();
   }
-  // Target arrow
-  const ty = canvas.height - 18, tx = canvas.width / 2, dir = result.flags.targetSign;
-  ctx.strokeStyle = COL.good; ctx.fillStyle = COL.good; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(tx - 40 * dir, ty); ctx.lineTo(tx + 40 * dir, ty); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(tx + 48 * dir, ty); ctx.lineTo(tx + 36 * dir, ty - 7); ctx.lineTo(tx + 36 * dir, ty + 7); ctx.fill();
-  ctx.font = '600 14px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('target', tx, ty - 10);
+  // Target arrow (face-on only: down-the-line the target is into the screen)
+  if (result.flags.view === 'face-on') {
+    const ty = canvas.height - 18, tx = canvas.width / 2, dir = result.flags.targetSign;
+    ctx.strokeStyle = COL.good; ctx.fillStyle = COL.good; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(tx - 40 * dir, ty); ctx.lineTo(tx + 40 * dir, ty); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx + 48 * dir, ty); ctx.lineTo(tx + 36 * dir, ty - 7); ctx.lineTo(tx + 36 * dir, ty + 7); ctx.fill();
+    ctx.font = '600 14px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('target', tx, ty - 10);
+  }
 
   // Head inset: 3x zoom so centimetre movements are visible.
   if (head) drawInset(ctx, video, g, head, scale, canvas.width);

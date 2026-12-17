@@ -18,14 +18,18 @@ GitHub Pages: publish the repo root. No custom headers needed: the wasm build is
 
 | Measure | Definition | Why |
 |---|---|---|
-| Head rise | address → top, vertical | Standing up out of posture: the main cause of thin and fat shots |
-| Head drift | address → top, toward target | Sliding instead of turning; costs power |
-| Drop ("squat") | lowest head point between top and impact, below head at top | Good players lower in transition and then extend; none suggests an arms-only swing |
+| Head rise | address → highest head point in the backswing (incl. hover), vertical | Standing up out of posture: the main cause of thin and fat shots |
+| Head drift | address → top, toward target (face-on only; down-the-line shows "needs a face-on video") | Sliding instead of turning; costs power |
+| Drop ("squat") | from that highest point down to the lowest point before impact | Good players lower in transition and then extend; none suggests an arms-only swing |
 | Head at impact | impact vs address, vertical | Did you get back to where you started |
 | Tempo | backswing : downswing | Near 3:1 is good; amateurs are often ~1.5:1 |
 | Pause | hover ÷ downswing | Under ~1.4× is a transition; above that is a stop |
 
 Distances are reported as a % of body height, where height ≈ address span ÷ 0.80 and span is ear-midpoint to ankle-midpoint at address. With a height entered, they are also given in approximate cm. Timing convention: backswing = takeaway → arrival at top; hover = time parked at top; downswing = end of hover → impact.
+
+Head extremes rather than head at the top frame: the hands plateau at the top for several frames and many golfers start dropping during it, so a single-frame reading swings by ~2 cm on noise.
+
+**Camera view** is detected from shoulder separation at address (face-on ≈ 0.25–0.3 of span, down-the-line ≈ 0). Rise, drop, impact height and tempo work in both views; drift needs face-on.
 
 ## Phase detection (geometric)
 

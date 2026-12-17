@@ -3,7 +3,7 @@
   "golfer": { "heightCm": 178, "handed": "right", "view": "face-on", "targetInFrame": "right" },
   "uncertainty": { "cm": 0.3, "frames": 2 },
   "timingConvention": "backswing = takeaway -> arrival at top (start of hover); hover = time parked at top; downswing = end of hover -> impact. Session 2 'top' frame = start of hover (takeaway + bs_fr = top; top + hover_fr + ds_fr = impact).",
-  "squatConvention": "Assumed: lowest head point between top and impact, measured from head height at the top. Confirm against how the hand measurement was taken.",
+  "squatConvention": "App measures rise to the highest head point in the backswing and squat from there to the lowest point before impact. Confirm this matches how the hand measurements were taken.",
   "sessions": [
     { "id": 1, "date": "2026-12-06", "location": "outdoor range", "fps": 60 },
     { "id": 2, "date": "2026-12-16", "location": "indoor bay", "note": "mixed frame rates, some clips slow motion",

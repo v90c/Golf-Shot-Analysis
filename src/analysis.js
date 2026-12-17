@@ -8,18 +8,20 @@
 // STATIONARY_FRAC: "near-stationary" = hand speed below that fraction of the swing's own
 // peak hand speed. Relative to the swing itself, so it is scale-, fps- and slo-mo-free.
 
-export const LM = { L_EAR: 7, R_EAR: 8, L_WRIST: 15, R_WRIST: 16, L_ANKLE: 27, R_ANKLE: 28 };
+export const LM = { L_EAR: 7, R_EAR: 8, L_SHOULDER: 11, R_SHOULDER: 12, L_WRIST: 15, R_WRIST: 16, L_ANKLE: 27, R_ANKLE: 28 };
 
 export const CONFIG = {
   stationaryFrac: 0.10,   // near-stationary threshold, fraction of peak hand speed
   minVis: 0.5,            // landmark visibility to trust a head point
-  minWristVis: 0.3,       // wrists are often partly occluded at the top; be more lenient
+  minWristVis: 0,         // keep occluded wrists: down-the-line hides the hands at address (vis ~0.1)
+                          // but MediaPipe's inferred positions stay steady; despike handles glitches
   minAnkleVis: 0.5,       // below this at address = feet out of frame -> refuse
   maxGapFrames: 3,        // interpolate dropouts up to this many frames
   minAddressFrames: 3,
   minSwingSpans: 0.25,    // top must be at least this far (in body spans) from address hands
   minTrackedFrac: 0.8,    // fraction of address->impact frames that must have a pose
   slowMoDownswingS: 0.45, // a real downswing is never slower than this
+  faceOnShoulderSep: 0.15, // shoulder width in image / span at address: face-on ~0.25-0.3, down-the-line ~0
   pauseRatio: 1.4,        // hover / downswing above this = a stop, not a transition
   spanToHeight: 0.80,     // ear-mid to ankle-mid at address ~ 0.80 x standing height
 };
@@ -254,8 +256,17 @@ export function analyseSwing(trace, opts = {}) {
   }
 
   const addrHead = medianPt(addrIdx.map((i) => head[i]));
+
+  // Camera view. Face-on shows both shoulders apart; down-the-line overlaps them. Drift toward
+  // the target is only measurable face-on (down-the-line, the target is into the screen).
+  const shoulderSep = median(addrIdx.map((i) => {
+    const lm = frames[i].lm; return lm ? Math.abs(lm[LM.L_SHOULDER][0] - lm[LM.R_SHOULDER][0]) * W : null;
+  }));
   const addrAnkle = medianPt(addrIdx.map((i) => ankle0[i]));
   const span = dist(addrHead, addrAnkle);
+  const sepRatio = shoulderSep == null ? null : shoulderSep / span;
+  const view = sepRatio != null && sepRatio < C.faceOnShoulderSep ? 'down-the-line' : 'face-on';
+  const viewAmbiguous = sepRatio != null && Math.abs(sepRatio - C.faceOnShoulderSep) < 0.06;
   if (!headTopS[P.top] || !headK[P.impact]) throw new SwingError('TRACKING_LOST', 'Head not visible at the top or impact.');
 
   // Target direction = way the hands travel through impact. Handedness/facing never assumed,
@@ -266,17 +277,27 @@ export function analyseSwing(trace, opts = {}) {
   const targetSign = dx >= 0 ? 1 : -1;
 
   // ---------- measurements (fractions of address span; y is down in images) ----------
-  let lowY = -Infinity, lowIdx = P.top;
-  for (let i = P.top; i <= P.impact; i++) if (headK[i] && headK[i].y > lowY) { lowY = headK[i].y; lowIdx = i; }
+  // Head extremes, not head at one instant: the hands plateau at the top for several frames
+  // and many golfers start dropping during that plateau, so "head at the top frame" depends
+  // on which plateau frame noise picks. Highest point in the backswing (incl. hover), then
+  // the lowest point from there to impact, are stable.
+  let hiY = Infinity, hiIdx = P.takeaway;
+  for (let i = P.takeaway; i <= Math.max(P.top, P.hoverEnd); i++) {
+    if (headTopS[i] && headTopS[i].y < hiY) { hiY = headTopS[i].y; hiIdx = i; }
+  }
+  let lowY = -Infinity, lowIdx = hiIdx;
+  for (let i = hiIdx; i <= P.impact; i++) if (headK[i] && headK[i].y > lowY) { lowY = headK[i].y; lowIdx = i; }
   const spans = {
-    rise: (addrHead.y - headTopS[P.top].y) / span,                   // + = head went up
+    rise: (addrHead.y - hiY) / span,                                 // + = head went up (highest in backswing)
     drift: ((headTopS[P.top].x - addrHead.x) * targetSign) / span,   // + = toward target
-    squat: (lowY - headTopS[P.top].y) / span,                        // + = dropped in downswing
+    squat: (lowY - hiY) / span,                                      // + = dropped from that high point
     impactVsAddress: (addrHead.y - headK[P.impact].y) / span,     // + = higher than address
   };
   const heightCm = opts.heightCm > 0 ? opts.heightCm : null;
   const measures = {};
+  if (view !== 'face-on') spans.drift = null;
   for (const [k, v] of Object.entries(spans)) {
+    if (v == null) { measures[k] = null; continue; }
     measures[k] = {
       spans: v,
       pctHeight: v * C.spanToHeight * 100,
@@ -297,7 +318,7 @@ export function analyseSwing(trace, opts = {}) {
     ok: true,
     phases: {
       addressStart: at(P.addr.start), takeaway: at(P.takeaway), top: at(P.top),
-      hoverStart: at(P.hoverStart), hoverEnd: at(P.hoverEnd), lowest: at(lowIdx),
+      hoverStart: at(P.hoverStart), hoverEnd: at(P.hoverEnd), highest: at(hiIdx), lowest: at(lowIdx),
       impact: at(P.impact), peakSpeed: at(P.peak),
     },
     measures,
@@ -306,11 +327,11 @@ export function analyseSwing(trace, opts = {}) {
       tempo, pause, pauseIsStop: pause != null && pause > C.pauseRatio,
       secondsReliable: !slowMo,
     },
-    flags: { slowMo, targetSign, heightCmUsed: heightCm },
+    flags: { slowMo, targetSign, view, viewAmbiguous, shoulderSepRatio: sepRatio, heightCmUsed: heightCm },
     geometry: {
       // pixel coords for drawing reference lines
       addrHead, addrAnkle, addrHands: P.addrHands, span,
-      headAt: { top: headTopS[P.top], impact: headK[P.impact], lowest: headK[lowIdx] },
+      headAt: { top: headTopS[P.top], highest: headTopS[hiIdx], impact: headK[P.impact], lowest: headK[lowIdx] },
       handsAt: { top: handsP[P.top], impact: handsP[P.impact] },
     },
     debug: { peakSpeedSpansPerS: speed[P.peak], stationaryThreshold: P.thr, span0, frameCount: n, smoothing: { hands: k2, head: kHead } },

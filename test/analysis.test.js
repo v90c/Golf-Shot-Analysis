@@ -102,3 +102,11 @@ test('no swing in clip is refused', () => {
   const { trace } = makeSwing({ thetaTop: 0.1 });
   assert.throws(() => analyseSwing(trace), SwingError);
 });
+
+test('view: face-on measures drift; down-the-line reports it as unmeasurable, rest unchanged', () => {
+  const a = run({}).r, b = run({ view: 'dtl' }).r;
+  assert.equal(a.flags.view, 'face-on');
+  assert.equal(b.flags.view, 'down-the-line');
+  assert.equal(b.measures.drift, null);
+  for (const k of ['rise', 'squat', 'impactVsAddress']) near(b.measures[k].cm, a.measures[k].cm, 1e-9, k);
+});

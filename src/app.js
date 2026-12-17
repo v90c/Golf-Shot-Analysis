@@ -1,7 +1,7 @@
-import { analyseSwing, SwingError } from './analysis.js?v=3';
-import { extractTrace, getLandmarker, seek } from './pose.js?v=3';
-import { drawKeyFrame } from './render.js?v=3';
-import { headRows, tempoRows } from './format.js?v=3';
+import { analyseSwing, SwingError } from './analysis.js?v=4';
+import { extractTrace, getLandmarker, seek } from './pose.js?v=4';
+import { drawKeyFrame } from './render.js?v=4';
+import { headRows, tempoRows } from './format.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -112,6 +112,7 @@ async function renderResults(r, trace, stats) {
     banner(`About ${Math.round(stats.droppedFraction * 100)}% of frames were skipped while tracking. Timings are still taken from real timestamps, but may be a frame or two out.`);
   }
   if (stats.delegate === 'CPU') banner('GPU unavailable: tracking ran on the CPU.');
+  if (r.flags.viewAmbiguous) banner('Camera angle is between face-on and down-the-line. For the most accurate numbers, film square-on to your chest or straight down the target line.');
 
   const head = $('head'); head.innerHTML = '';
   for (const row of headRows(r)) head.append(metricCard(row));
@@ -137,7 +138,8 @@ async function renderResults(r, trace, stats) {
   $('details').innerHTML = '';
   const lines = [
     `Takeaway ${t(r.phases.takeaway.t)}, top ${t(r.phases.top.t)}, hover ${t(r.phases.hoverStart.t)}–${t(r.phases.hoverEnd.t)}, impact ${t(r.phases.impact.t)}`,
-    `Target direction: frame ${r.flags.targetSign > 0 ? 'right' : 'left'} (taken from the hands through impact; works for left- and right-handers and mirrored video)`,
+    `View: ${r.flags.view}` + (r.flags.view === 'face-on'
+      ? ` · target to frame ${r.flags.targetSign > 0 ? 'right' : 'left'} (from the hands through impact; works for left- and right-handers and mirrored video)` : ''),
     `Peak hand speed ${r.debug.peakSpeedSpansPerS.toFixed(1)} body-spans/s · ${r.debug.frameCount} frames tracked · ${stats.delegate} · ${stats.playbackRate}× playback`,
     'Only address-to-impact is measured; pose tracking is unreliable in the follow-through.',
   ];

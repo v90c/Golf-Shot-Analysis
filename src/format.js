@@ -7,12 +7,15 @@ export function headRows(r) {
   const m = r.measures;
   return [
     {
-      key: 'rise', title: 'Head rise, address → top',
+      key: 'rise', title: 'Head rise in backswing',
       value: m.rise.pctHeight >= 0 ? `up ${pct(m.rise.pctHeight)}` : `down ${pct(m.rise.pctHeight)}`,
       cm: cm(m.rise.cm),
       why: 'Standing up out of posture is the most common cause of thin and fat shots: the club climbs with your head and you dive back down to find the ball.',
     },
-    {
+    m.drift == null ? {
+      key: 'drift', title: 'Head drift in backswing', value: 'Needs a face-on video', cm: '',
+      why: 'Filmed from behind, the target is straight into the screen, so sideways drift can\'t be seen. Film face-on (camera square to your chest) to measure it.',
+    } : {
       key: 'drift', title: 'Head drift in backswing',
       value: `${pct(m.drift.pctHeight)} ${m.drift.pctHeight >= 0 ? 'toward target' : 'away from target'}`,
       cm: cm(m.drift.cm),
