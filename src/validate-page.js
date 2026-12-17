@@ -1,6 +1,6 @@
-import { analyseSwing } from './analysis.js?v=4';
-import { compareClip, formatReport } from './compare.js?v=4';
-import { extractTrace } from './pose.js?v=4';
+import { analyseSwing } from './analysis.js?v=5';
+import { compareClip, formatReport } from './compare.js?v=5';
+import { extractTrace } from './pose.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -21,7 +21,7 @@ $('files').addEventListener('change', async (e) => {
     video.src = url;
     try {
       await new Promise((res, rej) => { video.onloadeddata = res; video.onerror = () => rej(new Error('cannot decode video')); });
-      const { trace, stats } = await extractTrace(video, { name, onProgress: (p) => { $('bar').value = p; } });
+      const { trace, stats } = await extractTrace(video, { file, name, onProgress: (p) => { $('bar').value = p; } });
       item.trace = trace; item.stats = stats;
       try { item.result = analyseSwing(trace, { heightCm: gt.golfer.heightCm }); } catch (err) { item.error = err; }
     } catch (err) {

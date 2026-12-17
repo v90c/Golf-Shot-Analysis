@@ -1,7 +1,7 @@
-import { analyseSwing, SwingError } from './analysis.js?v=4';
-import { extractTrace, getLandmarker, seek } from './pose.js?v=4';
-import { drawKeyFrame } from './render.js?v=4';
-import { headRows, tempoRows } from './format.js?v=4';
+import { analyseSwing, SwingError } from './analysis.js?v=5';
+import { extractTrace, getLandmarker, seek } from './pose.js?v=5';
+import { drawKeyFrame } from './render.js?v=5';
+import { headRows, tempoRows } from './format.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -57,12 +57,14 @@ async function run(file) {
   try {
     await loadVideo(file);
     const name = file.name.replace(/\.[^.]+$/, '');
+    const t0 = performance.now();
     const { trace, stats } = await extractTrace(video, {
-      name,
+      file, name,
       onProgress: (p) => { $('bar').value = p; },
       onStatus: (s) => { $('status').textContent = s; },
     });
     lastTrace = trace;
+    stats.seconds = (performance.now() - t0) / 1000;
     $('status').textContent = 'Measuring…';
     const result = analyseSwing(trace, { heightCm });
     await renderResults(result, trace, stats);
@@ -140,7 +142,7 @@ async function renderResults(r, trace, stats) {
     `Takeaway ${t(r.phases.takeaway.t)}, top ${t(r.phases.top.t)}, hover ${t(r.phases.hoverStart.t)}–${t(r.phases.hoverEnd.t)}, impact ${t(r.phases.impact.t)}`,
     `View: ${r.flags.view}` + (r.flags.view === 'face-on'
       ? ` · target to frame ${r.flags.targetSign > 0 ? 'right' : 'left'} (from the hands through impact; works for left- and right-handers and mirrored video)` : ''),
-    `Peak hand speed ${r.debug.peakSpeedSpansPerS.toFixed(1)} body-spans/s · ${r.debug.frameCount} frames tracked · ${stats.delegate} · ${stats.playbackRate}× playback`,
+    `Peak hand speed ${r.debug.peakSpeedSpansPerS.toFixed(1)} body-spans/s · ${r.debug.frameCount} frames tracked in ${stats.seconds.toFixed(1)} s · ${stats.delegate} · ${stats.method === 'decode' ? 'direct decode' : `${stats.playbackRate}× playback`}`,
     'Only address-to-impact is measured; pose tracking is unreliable in the follow-through.',
   ];
   for (const l of lines) { const p = document.createElement('p'); p.textContent = l; $('details').append(p); }

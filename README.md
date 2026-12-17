@@ -31,6 +31,10 @@ Head extremes rather than head at the top frame: the hands plateau at the top fo
 
 **Camera view** is detected from shoulder separation at address (face-on ≈ 0.25–0.3 of span, down-the-line ≈ 0). Rise, drop, impact height and tempo work in both views; drift needs face-on.
 
+## Reading frames
+
+`src/decode.js`: the file is demuxed with mp4box.js and every frame is decoded with WebCodecs. There's no playback clock, so no frames are missed and it runs as fast as the phone can detect poses. The edit list is honoured (iPhone trims ~0.75 s at the start) and so is the rotation matrix. If the browser reclaims the decoder (app switched), it resumes from the last keyframe. Time-remapped files, unsupported codecs or browsers without WebCodecs fall back to the playback path in `src/pose.js`, which plays the clip slowed and pauses on each frame. Both keep the screen awake (Wake Lock) and continue when the page comes back into view.
+
 ## Phase detection (geometric)
 
 All in `src/analysis.js`, which uses no browser APIs.

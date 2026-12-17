@@ -5,6 +5,8 @@ const MP_VERSION = '1.4.0';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
 
+import { demux, decodeAll } from './decode.js?v=5';
+
 let landmarkerP = null;
 let lastTs = 0; // VIDEO mode needs strictly increasing timestamps across every call
 export let delegateUsed = null;
@@ -64,43 +66,92 @@ function onePass(video, lmk, rate, onProgress) {
       if (t > lastT) {
         if (lastPresented != null) missed += Math.max(0, meta.presentedFrames - lastPresented - 1);
         lastPresented = meta.presentedFrames;
-        const ts = Math.max(lastTs + 1, Math.round(performance.now()));
-        lastTs = ts;
-        const res = lmk.detectForVideo(video, ts);
-        const p = res.landmarks && res.landmarks[0];
-        frames.push({ t, lm: p ? p.map((q) => [r5(q.x), r5(q.y), r3(q.visibility ?? 1)]) : null });
+        frames.push({ t, lm: detect(lmk, video) });
         lastT = t;
         onProgress?.(Math.min(1, t / video.duration));
       }
       if (video.ended || video.currentTime >= video.duration) { finish(); return; }
       video.requestVideoFrameCallback(onFrame);
-      video.play().catch(reject);
+      video.play().catch((e) => { if (!document.hidden) reject(e); }); // hidden: onVis resumes
     };
-    video.addEventListener('ended', () => setTimeout(finish, 50), { once: true });
+    // iPhone pauses the video when the page is hidden; carry on when it comes back.
+    const onVis = () => { if (!document.hidden && !finished) { video.requestVideoFrameCallback(onFrame); video.play().catch(() => {}); } };
+    document.addEventListener('visibilitychange', onVis);
+    video.addEventListener('ended', () => { document.removeEventListener('visibilitychange', onVis); setTimeout(finish, 50); }, { once: true });
     video.requestVideoFrameCallback(onFrame);
     video.playbackRate = rate;
     video.play().catch(reject);
   });
 }
 
+const waitIfHidden = () => (document.hidden
+  ? new Promise((r) => {
+    const h = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', h); r(); } };
+    document.addEventListener('visibilitychange', h);
+  })
+  : null);
+
+// Keep the screen on while analysing (the lock drops when the page is hidden; re-take it).
+async function keepAwake() {
+  let lock = null, on = true;
+  const take = async () => { try { if (on && !document.hidden && navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch { /* not allowed */ } };
+  const onVis = () => { if (!document.hidden) take(); };
+  document.addEventListener('visibilitychange', onVis);
+  await take();
+  return { release() { on = false; document.removeEventListener('visibilitychange', onVis); if (lock) lock.release().catch(() => {}); } };
+}
+
+function detect(lmk, image) {
+  const ts = Math.max(lastTs + 1, Math.round(performance.now()));
+  lastTs = ts;
+  const res = lmk.detectForVideo(image, ts);
+  const p = res.landmarks && res.landmarks[0];
+  return p ? p.map((q) => [r5(q.x), r5(q.y), r3(q.visibility ?? 1)]) : null;
+}
+
 // Returns a trace: { name, width, height, frames: [{t, lm}] } plus extraction stats.
-// Plays slowed down; if frames were skipped, retries slower.
-export async function extractTrace(video, { name = 'clip', onProgress, onStatus } = {}) {
-  if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) {
-    throw new Error('This browser cannot step through video frames. Use a recent Chrome, Edge or Safari.');
-  }
+// Fast path: decode the file's frames directly (WebCodecs). Fallback: play the video slowed
+// down and step frame by frame; if frames were skipped, retry slower.
+export async function extractTrace(video, { file, name = 'clip', onProgress, onStatus } = {}) {
   const lmk = await getLandmarker();
-  video.muted = true;
-  let best = null;
-  for (const rate of [0.5, 0.25, 0.1]) {
-    onStatus?.(`Tracking body (${rate}x speed)`);
-    await seek(video, 0);
-    const { frames, dropped } = await onePass(video, lmk, rate, onProgress);
-    if (!best || dropped < best.dropped) best = { frames, dropped, rate };
-    if (dropped < 0.03) break;
+  const awake = await keepAwake();
+  try {
+    if (file) {
+      try {
+        onStatus?.('Analysing');
+        const d = await demux(file);
+        const frames = [];
+        await decodeAll(d, (canvas, t) => {
+          frames.push({ t, lm: detect(lmk, canvas) });
+          onProgress?.(Math.min(1, t / d.duration));
+        }, { waitIfHidden });
+        if (frames.length >= 10) {
+          return {
+            trace: { version: 1, name, width: d.width, height: d.height, frames },
+            stats: { droppedFraction: 0, playbackRate: null, method: 'decode', delegate: delegateUsed },
+          };
+        }
+      } catch (e) {
+        console.warn('Direct decoding unavailable, using playback:', e.message);
+      }
+    }
+    if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) {
+      throw new Error('This browser cannot step through video frames. Use a recent Safari or Chrome.');
+    }
+    video.muted = true;
+    let best = null;
+    for (const rate of [0.5, 0.25, 0.1]) {
+      onStatus?.(rate === 0.5 ? 'Analysing' : 'Analysing (slower pass for accuracy)');
+      await seek(video, 0);
+      const { frames, dropped } = await onePass(video, lmk, rate, onProgress);
+      if (!best || dropped < best.dropped) best = { frames, dropped, rate };
+      if (dropped < 0.03) break;
+    }
+    return {
+      trace: { version: 1, name, width: video.videoWidth, height: video.videoHeight, frames: best.frames },
+      stats: { droppedFraction: best.dropped, playbackRate: best.rate, method: 'playback', delegate: delegateUsed },
+    };
+  } finally {
+    awake.release();
   }
-  return {
-    trace: { version: 1, name, width: video.videoWidth, height: video.videoHeight, frames: best.frames },
-    stats: { droppedFraction: best.dropped, playbackRate: best.rate, delegate: delegateUsed },
-  };
 }
