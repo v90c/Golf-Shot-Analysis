@@ -62,3 +62,7 @@ To validate on real clips:
 1. Open `validate.html` and select the clips (`IMG_5776.MOV` …). It tracks each one, compares it with the ground truth and shows a pass/fail table.
 2. "Download traces" saves landmark JSON (coordinates only, no video). Put the files in `fixtures/landmarks/`.
 3. Run `node tools/validate.js` to re-run the analysis on them without a browser, e.g. after changing `src/analysis.js`.
+
+## Releasing
+
+GitHub Pages caches files for 10 minutes and the HTML `?v=` doesn't reach module imports, so on each release bump the `?v=N` on the script/style tags and on every relative `import` in `src/`.

@@ -1,11 +1,11 @@
-import { analyseSwing } from './analysis.js';
-import { compareClip, formatReport } from './compare.js';
-import { extractTrace } from './pose.js';
+import { analyseSwing } from './analysis.js?v=3';
+import { compareClip, formatReport } from './compare.js?v=3';
+import { extractTrace } from './pose.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
 const items = []; // { name, trace, result, error, clip, report, box }
-const gtP = fetch('fixtures/ground-truth.json').then((r) => r.json());
+const gtP = fetch('fixtures/ground-truth.json', { cache: 'no-cache' }).then((r) => r.json());
 
 $('files').addEventListener('change', async (e) => {
   const gt = await gtP;

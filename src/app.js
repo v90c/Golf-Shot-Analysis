@@ -1,7 +1,7 @@
-import { analyseSwing, SwingError } from './analysis.js';
-import { extractTrace, getLandmarker, seek } from './pose.js';
-import { drawKeyFrame } from './render.js';
-import { headRows, tempoRows } from './format.js';
+import { analyseSwing, SwingError } from './analysis.js?v=3';
+import { extractTrace, getLandmarker, seek } from './pose.js?v=3';
+import { drawKeyFrame } from './render.js?v=3';
+import { headRows, tempoRows } from './format.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
