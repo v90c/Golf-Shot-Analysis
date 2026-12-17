@@ -1,6 +1,6 @@
-import { analyseSwing } from './analysis.js?v=7';
-import { compareClip, formatReport } from './compare.js?v=7';
-import { extractTrace } from './pose.js?v=7';
+import { analyseSwing } from './analysis.js?v=8';
+import { compareClip, formatReport } from './compare.js?v=8';
+import { extractTrace } from './pose.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');

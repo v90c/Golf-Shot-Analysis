@@ -1,10 +1,10 @@
-import { analyseSwing, SwingError } from './analysis.js?v=7';
-import { extractTrace, getLandmarker, seek } from './pose.js?v=7';
-import { drawKeyFrame, canvasToImg } from './render.js?v=7';
-import { headRows, tempoRows } from './format.js?v=7';
-import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=7';
-import { dotLineChart, barChart, timeLineChart } from './charts.js?v=7';
-import { scorecard, recommendations, story, sessionInsights } from './coach.js?v=7';
+import { analyseSwing, SwingError } from './analysis.js?v=8';
+import { extractTrace, getLandmarker, seek } from './pose.js?v=8';
+import { drawKeyFrame, canvasToImg } from './render.js?v=8';
+import { headRows, tempoRows } from './format.js?v=8';
+import { orderFiles, summarise, tempoVerdict, pauseVerdict } from './session.js?v=8';
+import { dotLineChart, barChart, timeLineChart } from './charts.js?v=8';
+import { scorecard, recommendations, story, sessionInsights } from './coach.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -102,6 +102,7 @@ function showSession() {
   const S = summarise(swings);
   const ok = swings.filter((s) => s.result);
   $('sessTitle').textContent = `${S.total} swings`;
+  $('tempoTitle').textContent = `Backswing : downswing: ${ok.length} swing${ok.length === 1 ? '' : 's'} in the order you hit them`;
   $('sessSub').textContent = S.failed ? `${S.measured} measured · ${S.failed} couldn't be measured (see the list below)` : 'All measured';
   const banners = $('sessBanners'); banners.innerHTML = '';
   if (S.slowMo) banners.append(node('div', 'banner', 'Some clips are slow motion: their seconds are slowed, but ratios are still valid.'));
@@ -128,8 +129,9 @@ function showSession() {
   const pts = swings.map((s) => ({ label: String(s.n), value: s.result ? s.result.timing.tempo : null, sw: s }));
   dotLineChart($('tempoChart'), {
     points: pts.map((p) => ({ ...p, tip: `Swing ${p.sw.n} · ${p.value != null ? `${p.value.toFixed(1)} : 1` : 'not measured'}` })),
-    refs: [{ value: 3, name: 'target 3.0' }, ...(S.tempo && ok.length > 1 ? [{ value: S.tempo.mean, name: `avg ${S.tempo.mean.toFixed(1)}` }] : [])],
-    yMax: Math.max(3.6, ...(S.tempo ? [S.tempo.max * 1.1] : [])), fmtTick: (v) => v.toFixed(1),
+    refs: [{ value: 3, name: 'Target (~3 : 1)', color: 'target' }, ...(S.tempo && ok.length > 1 ? [{ value: S.tempo.mean, name: `Your average (${S.tempo.mean.toFixed(1)})`, color: 'avg' }] : [])],
+    yMax: Math.max(3.5, ...(S.tempo ? [Math.ceil(S.tempo.max * 2) / 2] : [])), fmtTick: (v) => v.toFixed(1),
+    yTitle: 'backswing ÷ downswing', seriesName: 'Your ratio',
     ariaLabel: 'Backswing to downswing ratio per swing',
   });
   const riseVal = (r) => (cmMode ? r.measures.rise.cm : r.measures.rise.pctHeight);
@@ -138,8 +140,9 @@ function showSession() {
   barChart($('riseChart'), {
     points: swings.map((s) => ({ label: String(s.n), value: s.result ? riseVal(s.result) : null,
       tip: s.result ? `Swing ${s.n} · head ${riseLabel(s.result)}` : `Swing ${s.n} · not measured` })),
-    refs: riseAvg != null && ok.length > 1 ? [{ value: riseAvg, name: `avg ${fmtSigned(riseAvg)}` }] : [],
+    refs: riseAvg != null && ok.length > 1 ? [{ value: riseAvg, name: `Your average (${fmtSigned(riseAvg)}${cmMode ? ' cm' : '%'})`, color: 'avg' }] : [],
     fmtTick: (v) => (Math.abs(v) < 1e-9 ? '0' : v.toFixed(Math.abs(v) < 1 ? 1 : 0)),
+    yTitle: cmMode ? 'head rise, cm' : 'head rise, % height', seriesName: 'Head rise',
     ariaLabel: 'Head rise per swing',
   });
 
@@ -314,7 +317,8 @@ function renderHeadChart(r) {
     xs, ys,
     markers: [{ x: P.highest.t - t0, name: 'Top' }, { x: P.lowest.t - t0, name: 'Low' }, { x: P.impact.t - t0, name: 'Impact' }]
       .filter((m) => m.x >= xs[0] && m.x <= xs[xs.length - 1]),
-    refs: [{ value: 0, name: 'address' }],
+    refs: [{ value: 0, name: 'Height at address', color: 'target' }],
+    yTitle: cm ? 'cm vs address' : '% vs address', seriesName: 'Your head',
     fmtTick: (v) => (Math.abs(v) < 1e-9 ? '0' : `${v > 0 ? '+' : ''}${Number.isInteger(Math.round(v * 100) / 100) ? v.toFixed(0) : v.toFixed(1)}`),
     tip: (x, y) => `${x < 0 ? 'Address' : `${x.toFixed(2)} s into swing`} · ${y >= 0 ? '+' : '−'}${Math.abs(y).toFixed(1)} ${unit}`,
     ariaLabel: 'Head height compared with address, from takeaway to impact',

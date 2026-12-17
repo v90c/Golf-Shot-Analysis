@@ -1,8 +1,10 @@
-// Browser-only: small SVG charts for the session view. One series per chart (no legend),
-// dashed grey reference lines labelled with name + number, tap/hover tooltips.
+// Browser-only: small SVG charts. Styled after the reference the user chose: blue series,
+// solid coloured reference lines (orange target, green average) named in a legend below,
+// a y-axis title, tap/hover tooltips.
 
 const NS = 'http://www.w3.org/2000/svg';
-const W = 360, H = 190, PAD = { l: 30, r: 64, t: 12, b: 24 };  // ~1:1 with a phone-width card
+const W = 360, H = 214, PAD = { l: 46, r: 12, t: 12, b: 40 };
+const TICK_Y = H - 24, XTITLE_Y = H - 3;  // ~1:1 with a phone-width card
 
 function el(tag, attrs = {}, parent) {
   const e = document.createElementNS(NS, tag);
@@ -16,14 +18,14 @@ function niceStep(range) {
   return [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
 }
 
-function frame(container, { yMin, yMax, n, labels, ariaLabel, fmtTick }) {
+function frame(container, { yMin, yMax, n, labels, ariaLabel, fmtTick, yTitle, xTitle }) {
   container.innerHTML = '';
   container.classList.add('chart');
   const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': ariaLabel });
   container.append(svg);
   const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; container.append(tip);
   const pw = W - PAD.l - PAD.r, ph = H - PAD.t - PAD.b;
-  const X = (i) => PAD.l + (n === 1 ? pw / 2 : (i * pw) / (n - 1));
+  const X = (i) => PAD.l + ((i + 0.5) * pw) / n; // each swing centred in its own slot
   const Y = (v) => PAD.t + ph - ((v - yMin) / (yMax - yMin)) * ph;
   const step = niceStep(yMax - yMin);
   for (let v = Math.ceil(yMin / step) * step; v <= yMax + 1e-9; v += step) {
@@ -31,8 +33,11 @@ function frame(container, { yMin, yMax, n, labels, ariaLabel, fmtTick }) {
     el('text', { x: PAD.l - 6, y: Y(v) + 4, class: 'tick', 'text-anchor': 'end' }, svg).textContent = fmtTick(v);
   }
   labels.forEach((lab, i) => {
-    el('text', { x: X(i), y: H - 6, class: 'tick', 'text-anchor': 'middle' }, svg).textContent = lab;
+    el('line', { x1: X(i), x2: X(i), y1: PAD.t, y2: PAD.t + ph, class: 'vgrid' }, svg);
+    el('text', { x: X(i), y: TICK_Y, class: 'tick', 'text-anchor': 'middle' }, svg).textContent = lab;
   });
+  if (yTitle) yAxisTitle(svg, yTitle, PAD.t + ph / 2);
+  if (xTitle) xAxisTitle(svg, xTitle);
   const showTip = (x, y, text) => {
     tip.textContent = text; tip.hidden = false;
     const r = svg.getBoundingClientRect(), s = r.width / W;
@@ -43,18 +48,36 @@ function frame(container, { yMin, yMax, n, labels, ariaLabel, fmtTick }) {
   return { svg, X, Y, showTip, pw, ph };
 }
 
+function xAxisTitle(svg, text) {
+  el('text', { x: PAD.l + (W - PAD.l - PAD.r) / 2, y: XTITLE_Y, class: 'ytitle', 'text-anchor': 'middle' }, svg).textContent = text;
+}
+function yAxisTitle(svg, text, cy) {
+  el('text', { x: 11, y: cy, class: 'ytitle', 'text-anchor': 'middle', transform: `rotate(-90 11 ${cy})` }, svg).textContent = text;
+}
+
+// refs: [{ value, name, color: 'target' | 'avg' | undefined }]. Coloured refs go in the legend.
 function refLines(f, refs) {
   for (const r of refs) {
-    el('line', { x1: PAD.l, x2: W - PAD.r, y1: f.Y(r.value), y2: f.Y(r.value), class: 'ref' }, f.svg);
-    el('text', { x: W - PAD.r + 6, y: f.Y(r.value) + 4, class: 'reflabel' }, f.svg).textContent = r.name;
+    el('line', { x1: PAD.l, x2: W - PAD.r, y1: f.Y(r.value), y2: f.Y(r.value), class: r.color ? `ref ${r.color}` : 'ref' }, f.svg);
   }
 }
 
+// Legend under the chart: the series first, then each reference line.
+export function legend(container, items) {
+  const box = document.createElement('div'); box.className = 'legend';
+  for (const it of items) {
+    const s = document.createElement('span');
+    const k = document.createElement('i'); k.className = `lk ${it.color}`;
+    s.append(k, it.name); box.append(s);
+  }
+  container.append(box);
+}
+
 // Ordered swings: dots joined by a line.
-export function dotLineChart(container, { points, refs = [], yMin = 0, yMax, fmtTick = String, ariaLabel }) {
+export function dotLineChart(container, { points, xTitle = 'swing, in order through the session', refs = [], yMin = 0, yMax, fmtTick = String, ariaLabel, yTitle, seriesName }) {
   const vals = points.map((p) => p.value).filter((v) => v != null);
   const top = yMax ?? Math.max(...vals, ...refs.map((r) => r.value)) * 1.15;
-  const f = frame(container, { yMin, yMax: top, n: points.length, labels: points.map((p) => p.label), ariaLabel, fmtTick });
+  const f = frame(container, { yMin, yMax: top, n: points.length, labels: points.map((p) => p.label), ariaLabel, fmtTick, yTitle, xTitle });
   refLines(f, refs);
   let d = '';
   points.forEach((p, i) => { if (p.value != null) d += `${d ? 'L' : 'M'}${f.X(i)},${f.Y(p.value)}`; });
@@ -67,14 +90,15 @@ export function dotLineChart(container, { points, refs = [], yMin = 0, yMax, fmt
     const show = () => f.showTip(f.X(i), f.Y(p.value), p.tip);
     g.addEventListener('pointerenter', show); g.addEventListener('click', show); g.addEventListener('focus', show);
   });
+  if (seriesName) legend(container, [{ name: seriesName, color: 'series' }, ...refs.filter((r) => r.color)]);
 }
 
 // Signed magnitudes per swing: bars from zero, rounded data end.
-export function barChart(container, { points, refs = [], fmtTick = String, ariaLabel }) {
+export function barChart(container, { points, xTitle = 'swing, in order through the session', refs = [], fmtTick = String, ariaLabel, yTitle, seriesName }) {
   const vals = points.map((p) => p.value ?? 0);
   const yMax = Math.max(0.5, ...vals) * 1.2, yMin = Math.min(0, ...vals) * 1.2;
-  const f = frame(container, { yMin, yMax, n: points.length, labels: points.map((p) => p.label), ariaLabel, fmtTick });
-  const slot = points.length > 1 ? f.pw / (points.length - 1) : f.pw;
+  const f = frame(container, { yMin, yMax, n: points.length, labels: points.map((p) => p.label), ariaLabel, fmtTick, yTitle, xTitle });
+  const slot = f.pw / points.length;
   const bw = Math.max(6, Math.min(26, slot * 0.6));
   el('line', { x1: PAD.l, x2: W - PAD.r, y1: f.Y(0), y2: f.Y(0), class: 'axis' }, f.svg);
   points.forEach((p, i) => {
@@ -91,10 +115,11 @@ export function barChart(container, { points, refs = [], fmtTick = String, ariaL
     g.addEventListener('pointerenter', show); g.addEventListener('click', show); g.addEventListener('focus', show);
   });
   refLines(f, refs);
+  if (seriesName) legend(container, [{ name: seriesName, color: 'series' }, ...refs.filter((r) => r.color)]);
 }
 
 // A continuous series over time with labelled phase markers and a crosshair tooltip.
-export function timeLineChart(container, { xs, ys, markers = [], refs = [], fmtTick = String, tip, ariaLabel }) {
+export function timeLineChart(container, { xs, ys, markers = [], refs = [], fmtTick = String, tip, ariaLabel, yTitle, seriesName }) {
   const lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
   const padV = Math.max(0.3, (hi - lo) * 0.18);
   const yMin = lo - padV, yMax = hi + padV;
@@ -116,13 +141,15 @@ export function timeLineChart(container, { xs, ys, markers = [], refs = [], fmtT
     el('line', { x1: X(m.x), x2: X(m.x), y1: PAD.t, y2: PAD.t + ph, class: 'marker' }, svg);
     const prev = markers[i - 1], next = markers[i + 1];
     const near = (a) => a && Math.abs(X(a.x) - X(m.x)) < 44;
-    const anchor = near(next) ? 'end' : near(prev) ? 'start' : 'middle';
-    const dx = anchor === 'end' ? 3 : anchor === 'start' ? -3 : 0;
-    el('text', { x: X(m.x) + dx, y: H - 6, class: 'tick', 'text-anchor': anchor }, svg).textContent = m.name;
+    const atEdge = X(m.x) > W - PAD.r - 22;
+    const anchor = near(next) || atEdge ? 'end' : near(prev) ? 'start' : 'middle';
+    const dx = atEdge ? Math.min(3, W - X(m.x) - 2) : anchor === 'end' ? 3 : anchor === 'start' ? -3 : 0;
+    el('text', { x: X(m.x) + dx, y: TICK_Y, class: 'tick', 'text-anchor': anchor }, svg).textContent = m.name;
   });
+  if (yTitle) yAxisTitle(svg, yTitle, PAD.t + ph / 2);
+  xAxisTitle(svg, 'swing phase, address to impact');
   for (const r of refs) {
-    el('line', { x1: PAD.l, x2: W - PAD.r, y1: Y(r.value), y2: Y(r.value), class: 'ref' }, svg);
-    el('text', { x: W - PAD.r + 6, y: Y(r.value) + 4, class: 'reflabel' }, svg).textContent = r.name;
+    el('line', { x1: PAD.l, x2: W - PAD.r, y1: Y(r.value), y2: Y(r.value), class: r.color ? `ref ${r.color}` : 'ref' }, svg);
   }
   el('path', { d: xs.map((x, i) => `${i ? 'L' : 'M'}${X(x)},${Y(ys[i])}`).join(''), class: 'series-line' }, svg);
   for (const m of markers) {
@@ -144,4 +171,5 @@ export function timeLineChart(container, { xs, ys, markers = [], refs = [], fmtT
   svg.addEventListener('pointermove', move); svg.addEventListener('pointerdown', move);
   svg.addEventListener('pointerleave', () => { tipEl.hidden = true; cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
   svg.style.touchAction = 'pan-y';
+  if (seriesName) legend(container, [{ name: seriesName, color: 'series' }, ...refs.filter((r) => r.color)]);
 }
