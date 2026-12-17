@@ -154,9 +154,10 @@ export function analyseSwing(trace, opts = {}) {
       if (speed[i] && speed[i] >= (speed[i - 1] ?? 0) && speed[i] >= (speed[i + 1] ?? 0)) peaks.push(i);
     }
     let lastErr = null;
+    const why = {};
     for (const pk of peaks) {
       let P;
-      try { P = findPhases(pk, speed, handsP); } catch (e) { lastErr = e; continue; }
+      try { P = findPhases(pk, speed, handsP); } catch (e) { lastErr = e; why[e.message] = (why[e.message] || 0) + 1; continue; }
       // Refine to the true maximum inside this downswing.
       let best = P.peak;
       const lim = Math.min(n - 1, P.impact + Math.max(2, Math.round(0.25 * (P.impact - P.top))));
@@ -164,9 +165,15 @@ export function analyseSwing(trace, opts = {}) {
       if (best !== P.peak) { try { P = findPhases(best, speed, handsP); } catch { /* keep */ } }
       return { P, speed, handsP };
     }
-    if (lastErr && lastErr.code === 'NO_IMPACT') throw lastErr;
-    throw new SwingError('NO_SWING',
+    const valid = speed.filter((x) => x != null);
+    const diag = {
+      frames: n, handsSeen: hands0.filter(Boolean).length, headSeen: head0.filter(Boolean).length,
+      peaksTried: peaks.length, maxSpeed: valid.length ? Math.max(...valid) : null, rejections: why,
+    };
+    const err = lastErr && lastErr.code === 'NO_IMPACT' ? lastErr : new SwingError('NO_SWING',
       'Couldn\'t find a full swing: a still setup, then backswing, then the hands returning to the ball. Make sure the clip starts before you take the club back and includes impact.');
+    err.diagnostics = diag;
+    throw err;
   }
 
   function findPhases(peak, speed, handsP) {

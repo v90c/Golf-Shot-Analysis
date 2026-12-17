@@ -47,7 +47,11 @@ function renderItem(item, gt) {
 
   const h = document.createElement('h3');
   const verdict = document.createElement('span');
-  if (item.error) { verdict.className = 'fail'; verdict.textContent = `${item.error.code || 'ERROR'}: ${item.error.message}`; }
+  if (item.error) {
+    verdict.className = 'fail';
+    verdict.textContent = `${item.error.code || 'ERROR'}: ${item.error.message}` +
+      (item.error.diagnostics ? ` ${JSON.stringify(item.error.diagnostics)}` : '');
+  }
   else if (!item.report) { verdict.className = 'info'; verdict.textContent = 'pick which clip this is'; }
   else { verdict.className = item.report.pass ? 'pass' : 'fail'; verdict.textContent = item.report.pass ? 'PASS' : 'FAIL'; }
   const extra = [item.result?.flags.slowMo ? 'slow-mo' : '', item.stats ? `${item.stats.delegate}, ${Math.round(item.stats.droppedFraction * 100)}% dropped` : '']
@@ -72,7 +76,7 @@ function summarise() {
 
 function reportText() {
   const reps = items.map((i) => i.report
-    || { clip: i.name, pass: false, rows: [], error: i.error ? `${i.error.code || 'ERROR'}: ${i.error.message}` : 'no ground truth picked' });
+    || { clip: i.name, pass: false, rows: [], error: i.error ? `${i.error.code || 'ERROR'}: ${i.error.message} ${JSON.stringify(i.error.diagnostics || {})}` : 'no ground truth picked' });
   return `${$('summary').textContent}\n${navigator.userAgent}\n\n${formatReport(reps)}`;
 }
 

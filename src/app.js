@@ -22,13 +22,19 @@ $('again').addEventListener('click', () => {
   $('results').hidden = true; $('input').hidden = false; $('file').value = '';
   window.scrollTo(0, 0);
 });
-$('download').addEventListener('click', () => {
-  if (!lastTrace) return;
-  const blob = new Blob([JSON.stringify(lastTrace)], { type: 'application/json' });
+$('download').addEventListener('click', () => lastTrace && saveTrace(lastTrace));
+
+// On iPhone this opens the share sheet (Save to Files, AirDrop, Mail); elsewhere a download.
+async function saveTrace(trace) {
+  const blob = new Blob([JSON.stringify(trace)], { type: 'application/json' });
+  const file = new File([blob], `${trace.name}.json`, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = `${lastTrace.name}.json`; a.click();
+  a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
+}
 
 function show(section) {
   for (const id of ['progress', 'error', 'results']) $(id).hidden = id !== section;
@@ -46,7 +52,7 @@ async function loadVideo(file) {
 
 async function run(file) {
   const heightCm = parseFloat($('height').value) || null;
-  $('input').hidden = true; show('progress');
+  $('input').hidden = true; show('progress'); lastTrace = null;
   $('bar').value = 0; $('status').textContent = 'Loading pose model…';
   try {
     await loadVideo(file);
@@ -71,6 +77,16 @@ async function run(file) {
     const b = document.createElement('button'); b.textContent = 'Try another video';
     b.onclick = () => { el.hidden = true; $('input').hidden = false; $('file').value = ''; };
     el.append(h, p, b);
+    if (lastTrace) {
+      // Help us fix it: landmarks only, never the video, and only if the user chooses to send it.
+      const d = document.createElement('details');
+      const sm = document.createElement('summary'); sm.textContent = 'Details for the developer';
+      const pre = document.createElement('pre'); pre.style.whiteSpace = 'pre-wrap'; pre.style.fontSize = '12px';
+      pre.textContent = JSON.stringify({ code: e.code, ...(e.diagnostics || {}) }, null, 1);
+      const s = document.createElement('button'); s.textContent = 'Save trace (landmarks only, no video)';
+      s.onclick = () => saveTrace(lastTrace);
+      d.append(sm, pre, s); el.append(d);
+    }
     show('error');
   }
 }
